@@ -353,6 +353,7 @@ function layout({ title, description, canonicalPath, body, schemas = [], current
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
+<meta name="google-site-verification" content="uOVDj9vjKiHgebz5Ch7uLWa27R543r0v1I24lT1Wf1k">
 <link rel="canonical" href="${esc(canonical)}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
