@@ -54,8 +54,13 @@ const TOPICS = [
 ];
 
 const PAGE_SIZE = 20;
-const CACHE_MS = 5 * 60 * 1000;
+const CACHE_MS = 5 * 60 * 1000; // 文章数据进程内缓存 5 分钟
+const FAIL_BACKOFF_MS = 60 * 1000; // 刷新失败后 60 秒内不再重试，避免打爆 CMS 额度
+const FETCH_TIMEOUT_MS = 8 * 1000;
 let cache = { at: 0, articles: null };
+let inflight = null; // 并发请求合并为一次刷新
+let lastFailAt = 0;
+let lastErr = null;
 
 function esc(s) {
   return String(s ?? '')
@@ -92,14 +97,18 @@ function dateZh(a) {
   return d ? d.replace(/-/g, '年').replace(/年(\d\d)$/, '年$1日').replace(/年(\d\d)年/, '年$1月') : '';
 }
 
-async function loadArticles(env) {
-  const now = Date.now();
-  if (cache.articles && now - cache.at < CACHE_MS) return cache.articles;
+async function refreshArticles(env) {
   const urls = (env.API_URL ? env.API_URL.split(',') : DEFAULT_API_URLS).map((u) => u.trim()).filter(Boolean);
-  let lastErr;
   for (const url of urls) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
     try {
-      const res = await fetch(url, { headers: { accept: 'application/json' } });
+      const res = await fetch(url, {
+        headers: { accept: 'application/json' },
+        signal: ctrl.signal,
+        // 边缘缓存 5 分钟：跨 isolate/机房共享，CMS 实际被请求的次数大幅减少
+        cf: { cacheTtl: 300, cacheEverything: true },
+      });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       const list = Array.isArray(data) ? data : data.articles || data.data || data.items || [];
@@ -115,14 +124,33 @@ async function loadArticles(env) {
         }))
         .sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || ''));
       if (!articles.length) throw new Error('empty list');
-      cache = { at: now, articles };
+      cache = { at: Date.now(), articles };
+      lastFailAt = 0;
+      lastErr = null;
       return articles;
     } catch (e) {
       lastErr = e;
+    } finally {
+      clearTimeout(timer);
     }
   }
-  if (cache.articles) return cache.articles; // 接口挂了出缓存版
-  throw lastErr || new Error('no api');
+  lastFailAt = Date.now();
+  if (cache.articles) return cache.articles; // 刷新失败用旧缓存，绝不 503
+  throw lastErr || new Error('no api'); // 从未取到数据才走兜底页
+}
+
+async function loadArticles(env) {
+  const now = Date.now();
+  if (cache.articles && now - cache.at < CACHE_MS) return cache.articles;
+  if (inflight) return inflight;
+  // 刚刷新失败过：60 秒内不再请求 CMS（防额度打爆后雪崩重试）；
+  // 有旧缓存用旧缓存，没有就快速走兜底页
+  if (now - lastFailAt < FAIL_BACKOFF_MS) {
+    if (cache.articles) return cache.articles;
+    if (lastErr) throw lastErr;
+  }
+  inflight = refreshArticles(env).finally(() => { inflight = null; });
+  return inflight;
 }
 
 function topicsOf(article) {
