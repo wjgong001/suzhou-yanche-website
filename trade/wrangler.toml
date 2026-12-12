@@ -13,4 +13,4 @@ compatibility_date = "2026-12-01"
 #    canonical 沿用旧站裸域名）。旧 Pages 项目保留作回滚。
 # API_URL：workers.dev 第一候选，cms 子域名第二候选（临时域名阶段可用）。
 [vars]
-API_URL = "https://trade-cms.xiyinli001.workers.dev/api/public/articles,https://cms.suzhoutrade.com/api/public/articles"
+API_URL = "https://lingering-unit-1e33.xiyinli001.workers.dev/api/public/articles,https://cms.suzhoutrade.com/api/public/articles"
