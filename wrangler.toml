@@ -6,7 +6,8 @@ compatibility_date = "2026-12-01"
 # 1. 代码推到 GitHub 仓库，Cloudflare Workers 连接仓库自动部署（或 wrangler deploy）。
 # 2. 先绑临时域名（*.workers.dev）验收，确认后再把 www.suzhouyanche.cn 路由切到本 Worker。
 # 3. 裸域 suzhouyanche.cn 也指向本 Worker，代码内 301 跳 www 主版本。
-# 4. API_URL 可选：CMS 公开接口地址，多个用逗号分隔。不设则用代码内默认值
-#    （cms.suzhouyanche.cn/api/public/articles，其次 www 域名下同路径）。
-# [vars]
-# API_URL = "https://cms.suzhouyanche.cn/api/public/articles"
+# API_URL：正式域名与 cms 子域名同属一个 Cloudflare 区域，Worker 同区域子请求
+# 不会触发 yanche-cms 的路由，取数会失败（2026-12-12 切换后实测 503 兜底页）。
+# 必须走 yanche-cms 的 workers.dev 地址取数。
+[vars]
+API_URL = "https://yanche-cms.xiyinli001.workers.dev/api/public/articles"
