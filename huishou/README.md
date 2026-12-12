@@ -27,3 +27,5 @@
 ## 部署注意
 - 先启用 huishou-cms 的 workers.dev 子域名再切正式域名（见 wrangler.toml）。
 - test-data/articles.json 为本地测试夹具，不要推 GitHub。
+
+部署：Cloudflare Workers Builds 连接 ssr-v2 分支、根目录 huishou，推送自动部署。
