@@ -607,7 +607,12 @@ function text(body, type = 'text/plain; charset=utf-8', maxAge = 600) {
 
 // 站点验证：旧站用 meta 标签验证（百度 codeva-IJ4RC6o117、字节、神马），已原样保留在
 // layout 的 head 里；旧站无真实验证文件（/sogousiteverification.* 返回的是首页兜底）。
-const VERIFY_FILES = {};
+const VERIFY_FILES = {
+  '/google26e29567f14f7f08.html': {
+    type: 'text/html; charset=utf-8',
+    body: 'google-site-verification: google26e29567f14f7f08.html',
+  },
+};
 
 // 旧站栏目路径 -> 新站专题（301）；已下线品类栏目跳首页
 const LEGACY_REDIRECTS = {
