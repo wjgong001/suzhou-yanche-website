@@ -343,6 +343,7 @@ function layout({ title, description, canonicalPath, body, schemas = [], current
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <meta name="baidu-site-verification" content="codeva-IJ4RC6o117">
+<meta name="google-site-verification" content="xN16reMiFtTdux4VJnuV3_T4XcgRNRfPcz5v_ugMN4c">
 <meta name="bytedance-verification-code" content="1ok9YvK+5/Z5htLIQ3ks">
 <meta name="shenma-site-verification" content="8539e7c1a0e9cbc220e0ca1485636d15_1781151513">
 <link rel="canonical" href="${esc(canonical)}">
