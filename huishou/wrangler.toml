@@ -1,0 +1,13 @@
+name = "suzhouhuishou-frontend"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# 部署说明（本轮未部署，主流程执行）：
+# 1. 先在 Cloudflare 仪表盘启用 huishou-cms 的 workers.dev 子域名
+#    （huishou-cms.xiyinli001.workers.dev），否则正式域名下取数失败出 503。
+# 2. 代码推 GitHub，Workers Builds 连接仓库自动部署，先临时域名验收。
+# 3. 验收后绑裸域名 suzhouhuishou.com.cn + www（代码内 www 301 跳裸域）。
+# API_URL：同区域子请求不触发 cms 路由，必须走 workers.dev 地址；
+# cms 子域名作第二候选（临时域名阶段可用）。
+[vars]
+API_URL = "https://huishou-cms.xiyinli001.workers.dev/api/public/articles,https://cms.suzhouhuishou.com.cn/api/public/articles"

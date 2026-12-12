@@ -1,0 +1,682 @@
+// 苏州回收网前台 Worker（SSR，零框架依赖）
+// 目的：让百度 / Google / AI 爬虫能发现、抓取、收录全部文章。
+// 数据实时读取 CMS 公开接口；接口地址可用环境变量 API_URL 覆盖（逗号分隔多个，依次尝试）。
+
+const SITE = {
+  name: '苏州回收网',
+  origin: 'https://suzhouhuishou.com.cn', // canonical 主版本（裸域名，百度站长验证的也是裸域名）
+  wwwHost: 'www.suzhouhuishou.com.cn',
+  phone: '13812792050',
+  hours: '08:00-20:00',
+  tagline: '苏州二手车 · 报废车 · 三元催化回收',
+  description:
+    '苏州回收网做苏州本地车辆回收：二手车回收、报废车回收、三元催化回收。先估价、确认后再办，不承诺具体金额，以实车估价为准。苏州大市都能办，主要服务苏州市区。',
+};
+
+// 取数地址：正式域名与 cms 子域名同属一个 Cloudflare 区域，Worker 同区域子请求
+// 不会触发 huishou-cms 的路由，必须走 workers.dev 地址（验车网 2026-12-12 实测教训）。
+// 注意：huishou-cms 的 workers.dev 子域名部署前需在仪表盘启用，否则第一候选 1042、
+// 回退到 cms 子域名在正式域名下也会失败，站点会出 503 兜底页。
+const DEFAULT_API_URLS = [
+  'https://huishou-cms.xiyinli001.workers.dev/api/public/articles',
+  'https://cms.suzhouhuishou.com.cn/api/public/articles',
+];
+
+// 已下线品类（茅台/名酒/黄金/钱币）：旧文章不进新站任何页面
+const OFF_TOPIC_KEYWORDS = ['茅台', '名酒', '黄金', '钱币', '古币'];
+
+// 专题：三块业务，按标题关键词归类，一篇文章可进多个专题
+const TOPICS = [
+  {
+    slug: 'ershouche',
+    name: '二手车回收',
+    title: '苏州二手车回收怎么估价？流程与注意事项',
+    intro:
+      '二手车回收先看品牌、年份、里程和车况，电话里先初步估价，看实车再定最终价，确认后再办。事故车、泡水车、老车出手前先弄清卖给谁划算。相关文章都在下面。',
+    keywords: ['二手车', '旧车', '卖车', '出手', '置换', '事故车', '泡水车'],
+  },
+  {
+    slug: 'baofei',
+    name: '报废车回收',
+    title: '苏州报废车回收流程：材料、拖车与注销',
+    intro:
+      '报废车回收要走正规拆解和注销手续：登记证书、行驶证准备好，违章先处理，拖车和销户怎么走下面文章里都写了。外地牌照在苏州也能报废。',
+    keywords: ['报废', '注销', '拆解', '销户'],
+  },
+  {
+    slug: 'sanyuan',
+    name: '三元催化回收',
+    title: '三元催化回收价格跟什么有关？苏州本地回收',
+    intro:
+      '三元催化回收看车型、是不是原厂件、状态完不完整，含铂钯铑贵金属，价格差得很多。先估价、确认后再办。估价口径和注意事项看下面这些文章。',
+    keywords: ['三元', '催化'],
+  },
+];
+
+const PAGE_SIZE = 20;
+const CACHE_MS = 5 * 60 * 1000;
+let cache = { at: 0, articles: null };
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function stripMd(s) {
+  return String(s ?? '')
+    .replace(/\*\*/g, '')
+    .replace(/[#>`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// 描述：取正文首段生成，避免存量摘要重复问题
+function makeDescription(article, max = 110) {
+  const paras = String(article.content || '')
+    .split(/\n\s*\n/)
+    .map((p) => stripMd(p))
+    .filter((p) => p.length >= 20 && !p.startsWith('问：'));
+  let text = paras.slice(0, 2).join('') || stripMd(article.content || '');
+  if (text.length > max) text = text.slice(0, max).replace(/[，。；、：\s]+$/, '') + '…';
+  return text;
+}
+
+function dateOf(a) {
+  return (a.updatedAt || a.createdAt || '').slice(0, 10);
+}
+function dateZh(a) {
+  const d = dateOf(a);
+  return d ? d.replace(/-/g, '年').replace(/年(\d\d)$/, '年$1日').replace(/年(\d\d)年/, '年$1月') : '';
+}
+
+async function loadArticles(env) {
+  const now = Date.now();
+  if (cache.articles && now - cache.at < CACHE_MS) return cache.articles;
+  const urls = (env.API_URL ? env.API_URL.split(',') : DEFAULT_API_URLS).map((u) => u.trim()).filter(Boolean);
+  let lastErr;
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, { headers: { accept: 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : data.articles || data.data || data.items || [];
+      const articles = list
+        .filter((a) => a && a.id && a.title && !OFF_TOPIC_KEYWORDS.some((k) => String(a.title).includes(k)))
+        .map((a) => ({
+          id: String(a.id),
+          title: String(a.title),
+          content: String(a.content || ''),
+          coverImage: a.coverImage || '',
+          createdAt: a.createdAt || '',
+          updatedAt: a.updatedAt || a.createdAt || '',
+        }))
+        .sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || ''));
+      if (!articles.length) throw new Error('empty list');
+      cache = { at: now, articles };
+      return articles;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (cache.articles) return cache.articles; // 接口挂了出缓存版
+  throw lastErr || new Error('no api');
+}
+
+function topicsOf(article) {
+  return TOPICS.filter((t) => t.keywords.some((k) => article.title.includes(k)));
+}
+function topicArticles(articles, topic) {
+  return articles.filter((a) => topic.keywords.some((k) => a.title.includes(k)));
+}
+
+function relatedArticles(articles, article, n = 6) {
+  const myTopics = new Set(topicsOf(article).map((t) => t.slug));
+  const scored = articles
+    .filter((a) => a.id !== article.id)
+    .map((a) => {
+      const shared = topicsOf(a).filter((t) => myTopics.has(t.slug)).length;
+      return { a, shared };
+    })
+    .sort((x, y) => y.shared - x.shared || (y.a.createdAt || '').localeCompare(x.a.createdAt || ''));
+  return scored.slice(0, n).map((s) => s.a);
+}
+
+// 正文渲染：段落 + **加粗** 小标题 + 问：/答：
+function renderContent(content) {
+  const paras = String(content || '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  return paras
+    .map((p) => {
+      const boldOnly = p.match(/^\*\*(.+)\*\*$/s);
+      if (boldOnly) return `<h2>${esc(boldOnly[1].trim())}</h2>`;
+      // 问答稿有两种排版：问/答各占一段，或同段内单换行分隔
+      if (/(^|\n)(问|答)：/.test(p)) {
+        return p.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
+          const h = esc(line).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+          if (/^问：/.test(line)) return `<p class="qa-q">${h}</p>`;
+          if (/^答：/.test(line)) return `<p class="qa-a">${h}</p>`;
+          return `<p>${h}</p>`;
+        }).join('\n');
+      }
+      let html = esc(p).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+      return `<p>${html}</p>`;
+    })
+    .join('\n');
+}
+
+function faqSchema(article) {
+  const paras = String(article.content || '').split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const pairs = [];
+  for (let i = 0; i < paras.length - 1; i++) {
+    if (paras[i].startsWith('问：') && paras[i + 1].startsWith('答：')) {
+      pairs.push({
+        '@type': 'Question',
+        name: stripMd(paras[i].slice(2)),
+        acceptedAnswer: { '@type': 'Answer', text: stripMd(paras[i + 1].slice(2)) },
+      });
+    }
+  }
+  if (!pairs.length) return null;
+  return { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: pairs };
+}
+
+function localBusinessSchema() {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'LocalBusiness',
+    name: SITE.name,
+    url: SITE.origin + '/',
+    telephone: SITE.phone,
+    description: SITE.description,
+    openingHours: 'Mo-Su 08:00-20:00',
+    areaServed: { '@type': 'City', name: '苏州' },
+    address: { '@type': 'PostalAddress', addressLocality: '苏州', addressRegion: '江苏', addressCountry: 'CN' },
+  };
+}
+
+function breadcrumbSchema(items) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((it, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: it.name,
+      item: SITE.origin + it.path,
+    })),
+  };
+}
+
+const CSS = `
+:root{
+  --blue:#182c54; --blue-dark:#122140; --blue-soft:#eef2f8;
+  --orange:#d96c00; --orange-dark:#b85a00;
+  --ink:#1f2733; --gray:#5b6572; --faint:#8a94a3;
+  --line:#e3e8ef; --bg:#f7f8fa; --white:#fff;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:var(--ink);line-height:1.75;background:var(--bg);font-size:16px}
+a{color:var(--blue);text-decoration:none}
+a:hover{color:var(--orange-dark);text-decoration:underline}
+.wrap{max-width:1020px;margin:0 auto;padding:0 20px}
+.narrow{max-width:780px}
+
+/* 顶部栏 */
+header.site{background:var(--blue);color:#fff}
+header.site .bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0 14px}
+.brand{font-size:24px;font-weight:700;letter-spacing:1px;line-height:1.25}
+.brand a{color:#fff}
+.brand a:hover{text-decoration:none}
+.brand .tag{display:block;font-size:13px;font-weight:400;color:#b9c6dc;letter-spacing:2px;margin-top:2px}
+.head-tel{flex:none;text-align:right}
+.head-tel .num{display:inline-block;background:var(--orange);color:#fff;font-size:19px;font-weight:700;padding:8px 18px;border-radius:6px;letter-spacing:.5px}
+.head-tel .num:hover{background:var(--orange-dark);text-decoration:none}
+.head-tel .sub{display:block;font-size:12px;color:#b9c6dc;margin-top:5px}
+nav.main{background:var(--white);border-bottom:1px solid var(--line)}
+nav.main .wrap{display:flex;gap:4px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+nav.main .wrap::-webkit-scrollbar{display:none}
+nav.main a{color:var(--ink);font-size:15px;padding:11px 13px;border-bottom:3px solid transparent}
+nav.main a:hover{color:var(--orange-dark);text-decoration:none}
+nav.main a.on{color:var(--blue);font-weight:700;border-bottom-color:var(--orange)}
+
+main{padding:26px 0 8px}
+main .sheet{background:var(--white);border:1px solid var(--line);border-radius:8px;padding:30px 36px 34px}
+@media(max-width:640px){main .sheet{padding:22px 18px 26px;border-radius:0;border-left:0;border-right:0}main{padding-top:0}.wrap{padding:0 14px}header.site .bar{padding:14px 0 12px}.brand{font-size:21px}.head-tel .num{font-size:16px;padding:7px 13px}.head-tel .sub{display:none}}
+
+h1{font-size:27px;line-height:1.45;margin:6px 0 12px;color:var(--blue-dark)}
+h2{font-size:20px;line-height:1.5;margin:32px 0 12px;color:var(--blue-dark);padding-left:11px;border-left:4px solid var(--orange)}
+h2.plain{border-left:0;padding-left:0}
+p{margin:12px 0}
+.lede{font-size:17px;color:#39434f}
+.meta{color:var(--faint);font-size:14px;margin:0 0 18px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.crumbs{font-size:14px;color:var(--faint);margin:0 0 10px}
+.crumbs a{color:var(--gray)}
+
+/* 首屏 */
+.hero{padding:8px 0 4px}
+.hero h1{font-size:30px;margin-top:2px}
+.hero .lede{max-width:640px}
+.hero-btns{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0 6px}
+.btn{display:inline-block;padding:12px 26px;border-radius:6px;font-size:17px;font-weight:700}
+.btn-call{background:var(--orange);color:#fff}
+.btn-call:hover{background:var(--orange-dark);color:#fff;text-decoration:none}
+.btn-ghost{background:var(--white);color:var(--blue);border:1.5px solid var(--blue)}
+.btn-ghost:hover{background:var(--blue-soft);text-decoration:none}
+.hero-points{display:flex;flex-wrap:wrap;gap:8px 26px;margin:16px 0 2px;padding:14px 0 0;border-top:1px solid var(--line);font-size:15px;color:var(--gray)}
+.hero-points b{color:var(--blue-dark)}
+
+/* 服务项目 / 流程 */
+.svc{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:16px 0 4px}
+.svc div{border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:6px;padding:15px 16px 13px;background:var(--white)}
+.svc b{display:block;font-size:17px;color:var(--blue-dark);margin-bottom:4px}
+.svc span{font-size:14px;color:var(--gray);line-height:1.65}
+@media(max-width:760px){.svc{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:460px){.svc{grid-template-columns:1fr 1fr;gap:10px}.svc div{padding:12px}.svc b{font-size:15px}.svc span{font-size:13px}}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0 4px;counter-reset:step}
+.steps div{padding:4px 2px 0}
+.steps i{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-style:normal;font-weight:700;font-size:15px;margin-bottom:9px}
+.steps b{display:block;color:var(--blue-dark);margin-bottom:3px}
+.steps span{font-size:14px;color:var(--gray);line-height:1.65}
+@media(max-width:760px){.steps{grid-template-columns:repeat(2,1fr)}}
+
+/* 专题入口 */
+.topic-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0 4px}
+.topic-grid a{display:block;border:1px solid var(--line);border-radius:6px;padding:15px 16px;background:var(--blue-soft);color:var(--blue-dark);font-weight:700;font-size:16px}
+.topic-grid a small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-top:3px;line-height:1.6}
+.topic-grid a:hover{border-color:var(--blue);text-decoration:none;color:var(--blue-dark)}
+@media(max-width:760px){.topic-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:460px){.topic-grid{grid-template-columns:1fr}}
+
+/* 文章列表 */
+ul.arts{list-style:none;padding:0;margin:6px 0 0}
+ul.arts li{padding:15px 2px;border-bottom:1px solid var(--line)}
+ul.arts li:last-child{border-bottom:0}
+ul.arts .t{font-size:17px;font-weight:600;color:var(--ink);line-height:1.55}
+ul.arts .t:hover{color:var(--orange-dark)}
+ul.arts .d{color:var(--gray);font-size:14px;line-height:1.7;margin-top:5px}
+ul.arts time{display:block;color:var(--faint);font-size:13px;margin-top:6px}
+.more{margin:20px 0 2px;font-size:16px;font-weight:600}
+
+/* 咨询条 */
+.callbar{background:var(--blue-soft);border:1px solid #d3ddef;border-left:4px solid var(--orange);border-radius:6px;padding:17px 20px;margin:26px 0 6px}
+.callbar .tel{font-size:23px;font-weight:700;color:var(--orange-dark);letter-spacing:.5px}
+.callbar .tel:hover{text-decoration:underline}
+.callbar p{margin:5px 0 0;font-size:15px;color:#39434f}
+
+/* 文章正文 */
+article p{font-size:17px;line-height:1.85;margin:14px 0}
+article h2{font-size:19px}
+article p.qa-q{background:var(--blue-soft);border-radius:6px;padding:13px 17px;font-weight:600;color:var(--blue-dark)}
+article p.qa-a{padding-left:17px;border-left:3px solid var(--line)}
+@media(max-width:640px){article p{font-size:16px}h1{font-size:23px}.hero h1{font-size:25px}h2{font-size:18px}}
+
+/* 分页 */
+.pager{display:flex;align-items:center;gap:14px;margin:26px 0 4px;font-size:15px}
+.pager a{border:1px solid var(--line);border-radius:6px;padding:8px 18px;color:var(--blue);font-weight:600;background:var(--white)}
+.pager a:hover{border-color:var(--blue);text-decoration:none}
+.pager span{color:var(--gray)}
+.other-topics{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:var(--gray);font-size:15px}
+.other-topics a{margin-right:4px}
+
+/* 页脚 */
+footer.site{background:var(--blue-dark);color:#c3cfe2;margin-top:44px;padding:30px 0 36px;font-size:14px;line-height:1.8}
+footer.site .fname{color:#fff;font-size:17px;font-weight:700;margin-bottom:6px}
+footer.site a{color:#e8edf5}
+footer.site .ftel{color:#ffb25e;font-weight:700;font-size:17px}
+footer.site p{margin:5px 0}
+footer.site .flinks{margin-top:14px;padding-top:14px;border-top:1px solid #2a3c5f}
+footer.site .flinks a{margin-right:18px}
+`;
+
+function layout({ title, description, canonicalPath, body, schemas = [], current = '' }) {
+  const navLink = (href, label) => `<a href="${href}"${current === href ? ' class="on" aria-current="page"' : ''}>${label}</a>`;
+  const canonical = SITE.origin + canonicalPath;
+  const ld = schemas.filter(Boolean).map((s) => `<script type="application/ld+json">${JSON.stringify(s)}</script>`).join('\n');
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
+<meta name="baidu-site-verification" content="codeva-IJ4RC6o117">
+<meta name="bytedance-verification-code" content="1ok9YvK+5/Z5htLIQ3ks">
+<meta name="shenma-site-verification" content="8539e7c1a0e9cbc220e0ca1485636d15_1781151513">
+<link rel="canonical" href="${esc(canonical)}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${esc(canonical)}">
+<style>${CSS}</style>
+${ld}
+</head>
+<body>
+<header class="site"><div class="wrap bar">
+<div class="brand"><a href="/">${SITE.name}</a><span class="tag">${SITE.tagline}</span></div>
+<div class="head-tel"><a class="num" href="tel:${SITE.phone}">${SITE.phone}</a><span class="sub">电话/微信同号 · 每天 ${SITE.hours}</span></div>
+</div></header>
+<nav class="main" aria-label="主导航"><div class="wrap">
+${navLink('/', '首页')}${navLink('/articles', '回收文章')}${TOPICS.map((t) => navLink('/topic/' + t.slug, t.name)).join('')}
+</div></nav>
+<main><div class="wrap"><div class="sheet">
+${body}
+</div></div></main>
+<footer class="site"><div class="wrap">
+<p class="fname">${SITE.name}</p>
+<p>苏州本地车辆回收：二手车回收、报废车回收、三元催化回收。</p>
+<p>咨询电话/微信：<a class="ftel" href="tel:${SITE.phone}">${SITE.phone}</a>（每天 ${SITE.hours}）</p>
+<p>服务区域：苏州大市都能办，主要服务苏州市区 · 先估价、确认后再办，价格以实车估价为准。</p>
+<p class="flinks"><a href="/">首页</a><a href="/articles">全部回收文章</a>${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}</a>`).join('')}<a href="/sitemap.xml">网站地图</a></p>
+</div></footer>
+</body>
+</html>`;
+}
+
+function callBar() {
+  return `<div class="callbar">回收估价：<a class="tel" href="tel:${SITE.phone}">${SITE.phone}</a>（电话/微信同号，每天 ${SITE.hours}）<p>先估价、确认后再办，不承诺具体金额，以实车估价为准。苏州大市都能办，主要服务苏州市区。</p></div>`;
+}
+
+function articleListItems(list) {
+  return `<ul class="arts">${list
+    .map(
+      (a) => `<li><a class="t" href="/article/${a.id}">${esc(a.title)}</a><div class="d">${esc(makeDescription(a, 90))}</div><time datetime="${dateOf(a)}">${dateZh(a)}</time></li>`
+    )
+    .join('\n')}</ul>`;
+}
+
+function homePage(articles) {
+  const latest = articles.slice(0, 10);
+  const topicDesc = {
+    ershouche: '先估价，看实车再定价',
+    baofei: '材料、拖车、注销一次说清',
+    sanyuan: '看车型和原厂件，先估价',
+  };
+  const body = `
+<section class="hero">
+<h1>${SITE.name}｜苏州二手车回收、报废车回收、三元催化回收</h1>
+<p class="lede">${SITE.description}</p>
+<div class="hero-btns"><a class="btn btn-call" href="tel:${SITE.phone}">电话估价 ${SITE.phone}</a><a class="btn btn-ghost" href="/articles">看回收文章</a></div>
+<div class="hero-points"><span><b>先估价</b>，确认后再办</span><span>价格以<b>实车估价</b>为准</span><span>苏州大市都能办，<b>主要服务苏州市区</b></span></div>
+</section>
+<h2>回收业务</h2>
+<div class="svc">
+<div><b>二手车回收</b><span>电话先初步估价，看实车再定最终价，确认后再办。</span></div>
+<div><b>报废车回收</b><span>正规拆解、注销销户，材料和拖车流程提前说清。</span></div>
+<div><b>三元催化回收</b><span>看车型、原厂件和状态，先估价再确认。</span></div>
+</div>
+<h2>办理流程</h2>
+<div class="steps">
+<div><i>1</i><b>电话或微信联系</b><span>说清车型、年份、车况，或催化型号。</span></div>
+<div><i>2</i><b>初步估价</b><span>先给估价口径，不承诺具体金额。</span></div>
+<div><i>3</i><b>看实车确认</b><span>以实车估价为准，确认后再办。</span></div>
+<div><i>4</i><b>办结交付</b><span>手续办清，报废车协助注销。</span></div>
+</div>
+<h2>回收专题</h2>
+<div class="topic-grid">${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}<small>${topicDesc[t.slug] || ''}</small></a>`).join('')}</div>
+<h2>最新回收文章</h2>
+${articleListItems(latest)}
+<p class="more"><a href="/articles">查看全部 ${articles.length} 篇回收文章 →</a></p>`;
+  return layout({
+    title: `${SITE.name}｜苏州二手车回收、报废车回收、三元催化回收`,
+    description: SITE.description,
+    canonicalPath: '/',
+    body,
+    current: '/',
+    schemas: [localBusinessSchema()],
+  });
+}
+
+function listPage(articles, page) {
+  const totalPages = Math.max(1, Math.ceil(articles.length / PAGE_SIZE));
+  const p = Math.min(Math.max(1, page), totalPages);
+  const slice = articles.slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE);
+  const pager = [];
+  if (p > 1) pager.push(`<a href="/articles${p - 1 > 1 ? '?page=' + (p - 1) : ''}">上一页</a>`);
+  pager.push(`<span>第 ${p} / ${totalPages} 页</span>`);
+  if (p < totalPages) pager.push(`<a href="/articles?page=${p + 1}">下一页</a>`);
+  const body = `
+<nav class="crumbs"><a href="/">首页</a> / 回收文章</nav>
+<h1>苏州车辆回收文章</h1>
+<p class="lede">共 ${articles.length} 篇：二手车回收估价、报废车流程材料、三元催化回收，持续更新。</p>
+${articleListItems(slice)}
+<nav class="pager" aria-label="分页">${pager.join('')}</nav>`;
+  return layout({
+    title: `苏州车辆回收文章${p > 1 ? '（第' + p + '页）' : ''}｜${SITE.name}`,
+    description: `苏州车辆回收文章列表，共${articles.length}篇：二手车回收、报废车回收、三元催化回收估价与流程指南。`,
+    canonicalPath: p > 1 ? `/articles?page=${p}` : '/articles',
+    body,
+    current: '/articles',
+    schemas: [breadcrumbSchema([{ name: '首页', path: '/' }, { name: '回收文章', path: '/articles' }])],
+  });
+}
+
+function topicPage(articles, topic) {
+  const list = topicArticles(articles, topic);
+  const body = `
+<nav class="crumbs"><a href="/">首页</a> / <a href="/articles">回收文章</a> / ${topic.name}</nav>
+<h1>${esc(topic.title)}</h1>
+<p class="lede">${esc(topic.intro)}</p>
+${callBar()}
+<h2>${topic.name}相关文章（${list.length}篇）</h2>
+${articleListItems(list.slice(0, 50))}
+<p class="other-topics">其他专题：${TOPICS.filter((t) => t.slug !== topic.slug).map((t) => `<a href="/topic/${t.slug}">${t.name}</a>`).join(' · ')}</p>`;
+  return layout({
+    title: `${topic.title}｜${SITE.name}`,
+    description: topic.intro.slice(0, 110),
+    canonicalPath: `/topic/${topic.slug}`,
+    body,
+    current: `/topic/${topic.slug}`,
+    schemas: [
+      breadcrumbSchema([
+        { name: '首页', path: '/' },
+        { name: '回收文章', path: '/articles' },
+        { name: topic.name, path: `/topic/${topic.slug}` },
+      ]),
+    ],
+  });
+}
+
+function articlePage(articles, article) {
+  const desc = makeDescription(article);
+  const related = relatedArticles(articles, article);
+  const myTopics = topicsOf(article);
+  const body = `
+<nav class="crumbs"><a href="/">首页</a> / <a href="/articles">回收文章</a>${myTopics.length ? ` / <a href="/topic/${myTopics[0].slug}">${myTopics[0].name}</a>` : ''}</nav>
+<article>
+<h1>${esc(article.title)}</h1>
+<p class="meta">${SITE.name} · <time datetime="${dateOf(article)}">${dateZh(article)}</time></p>
+${renderContent(article.content)}
+</article>
+${callBar()}
+<h2>相关文章</h2>
+${articleListItems(related)}
+<p class="more"><a href="/articles">← 返回全部回收文章</a></p>`;
+  const articleSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: article.title,
+    description: desc,
+    datePublished: article.createdAt,
+    dateModified: article.updatedAt || article.createdAt,
+    author: { '@type': 'Organization', name: SITE.name },
+    publisher: { '@type': 'Organization', name: SITE.name },
+    mainEntityOfPage: `${SITE.origin}/article/${article.id}`,
+  };
+  return layout({
+    title: `${article.title}｜${SITE.name}`,
+    description: desc,
+    canonicalPath: `/article/${article.id}`,
+    body,
+    current: '/articles',
+    schemas: [
+      articleSchema,
+      faqSchema(article),
+      breadcrumbSchema([
+        { name: '首页', path: '/' },
+        { name: '回收文章', path: '/articles' },
+        { name: article.title, path: `/article/${article.id}` },
+      ]),
+    ],
+  });
+}
+
+function notFoundPage(articles) {
+  const body = `
+<h1>页面不存在</h1>
+<p>这个地址可能已变更。看看最新回收文章，或直接打电话咨询：<a href="tel:${SITE.phone}">${SITE.phone}</a>。</p>
+<h2>最新文章</h2>
+${articleListItems(articles.slice(0, 5))}
+<p class="more"><a href="/">← 返回首页</a></p>`;
+  return layout({ title: `页面不存在｜${SITE.name}`, description: SITE.description, canonicalPath: '/', body });
+}
+
+function sitemapXml(articles) {
+  const urls = [
+    { loc: '/', lastmod: dateOf(articles[0] || {}), freq: 'daily', pri: '1.0' },
+    { loc: '/articles', lastmod: dateOf(articles[0] || {}), freq: 'daily', pri: '0.9' },
+    ...TOPICS.map((t) => ({ loc: `/topic/${t.slug}`, lastmod: dateOf(topicArticles(articles, t)[0] || articles[0] || {}), freq: 'weekly', pri: '0.8' })),
+    ...articles.map((a) => ({ loc: `/article/${a.id}`, lastmod: dateOf(a), freq: 'monthly', pri: '0.7' })),
+  ];
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((u) => `<url><loc>${SITE.origin}${u.loc}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}<changefreq>${u.freq}</changefreq><priority>${u.pri}</priority></url>`).join('\n')}
+</urlset>`;
+}
+
+function robotsTxt() {
+  return `User-agent: *
+Allow: /
+
+User-agent: Baiduspider
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Bytespider
+Allow: /
+
+Sitemap: ${SITE.origin}/sitemap.xml
+`;
+}
+
+function llmsTxt(articles) {
+  return `# ${SITE.name}
+
+> ${SITE.description}
+
+## 基本信息
+- 业务：苏州本地车辆回收（二手车回收、报废车回收、三元催化回收）
+- 服务区域：苏州大市，主要服务苏州市区
+- 电话/微信：${SITE.phone}
+- 营业时间：每天 ${SITE.hours}
+- 估价口径：先估价、确认后再办，不承诺具体金额，以实车估价为准
+
+## 重要页面
+- 首页：${SITE.origin}/
+- 全部文章：${SITE.origin}/articles
+${TOPICS.map((t) => `- ${t.name}：${SITE.origin}/topic/${t.slug}`).join('\n')}
+
+## 最新文章
+${articles.slice(0, 10).map((a) => `- [${a.title}](${SITE.origin}/article/${a.id})`).join('\n')}
+`;
+}
+
+function html(body, status = 200) {
+  return new Response(body, {
+    status,
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=600' },
+  });
+}
+function text(body, type = 'text/plain; charset=utf-8', maxAge = 600) {
+  return new Response(body, { headers: { 'content-type': type, 'cache-control': `public, max-age=${maxAge}` } });
+}
+
+// 站点验证：旧站用 meta 标签验证（百度 codeva-IJ4RC6o117、字节、神马），已原样保留在
+// layout 的 head 里；旧站无真实验证文件（/sogousiteverification.* 返回的是首页兜底）。
+const VERIFY_FILES = {};
+
+// 旧站栏目路径 -> 新站专题（301）；已下线品类栏目跳首页
+const LEGACY_REDIRECTS = {
+  '/che': '/topic/ershouche',
+  '/che/': '/topic/ershouche',
+  '/baofei': '/topic/baofei',
+  '/baofei/': '/topic/baofei',
+  '/cui': '/topic/sanyuan',
+  '/cui/': '/topic/sanyuan',
+  '/jiu': '/',
+  '/jiu/': '/',
+  '/bi': '/',
+  '/bi/': '/',
+  '/jin': '/',
+  '/jin/': '/',
+  '/articles.html': '/articles',
+};
+
+export default {
+  async fetch(request, env = {}) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    // 验证文件原样返回（裸域/www 都直接 200，不跳转、不包装）
+    const verify = VERIFY_FILES[path];
+    if (verify) return text(verify.body, verify.type);
+    // 旧静态页面 301 到新站对应页
+    const legacy = LEGACY_REDIRECTS[path];
+    if (legacy) return Response.redirect(SITE.origin + legacy, 301);
+
+    // www -> 裸域主版本（301），避免重复收录；验证 meta 在裸域页面 head 里
+    if (url.hostname === SITE.wwwHost) {
+      url.hostname = 'suzhouhuishou.com.cn';
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 301);
+    }
+    // 旧链接兼容：/articles/?id=xxx -> /article/xxx
+    if ((path === '/articles/' || path === '/articles') && url.searchParams.get('id')) {
+      return Response.redirect(`${SITE.origin}/article/${url.searchParams.get('id')}`, 301);
+    }
+    if (path.length > 1 && path.endsWith('/')) {
+      return Response.redirect(SITE.origin + path.slice(0, -1) + url.search, 301);
+    }
+
+    if (path === '/robots.txt') return text(robotsTxt());
+
+    let articles;
+    try {
+      articles = await loadArticles(env);
+    } catch (e) {
+      return html(`<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>${SITE.name}</title></head><body><h1>${SITE.name}</h1><p>页面暂时打不开，请打电话咨询：<a href="tel:${SITE.phone}">${SITE.phone}</a></p></body></html>`, 503);
+    }
+
+    if (path === '/') return html(homePage(articles));
+    if (path === '/articles') return html(listPage(articles, parseInt(url.searchParams.get('page') || '1', 10) || 1));
+    if (path === '/sitemap.xml') return text(sitemapXml(articles), 'application/xml; charset=utf-8', 600);
+    if (path === '/llms.txt') return text(llmsTxt(articles));
+
+    const topicMatch = path.match(/^\/topic\/([a-z-]+)$/);
+    if (topicMatch) {
+      const topic = TOPICS.find((t) => t.slug === topicMatch[1]);
+      if (topic) return html(topicPage(articles, topic));
+      return html(notFoundPage(articles), 404);
+    }
+    const artMatch = path.match(/^\/article\/([A-Za-z0-9_-]+)$/);
+    if (artMatch) {
+      const article = articles.find((a) => a.id === artMatch[1]);
+      if (article) return html(articlePage(articles, article));
+      return html(notFoundPage(articles), 404);
+    }
+    return html(notFoundPage(articles), 404);
+  },
+};
