@@ -38,3 +38,5 @@ llms.txt、404 带最新文章。视觉照验车网深蓝 #182c54 + 橙点缀。
 见 wrangler.toml 注释：先确认 CMS Worker 名并启用 workers.dev 子域名，
 否则正式域名下取数 503。test-data/articles.json 是本地夹具，勿推 GitHub。
 测试：node test/run-tests.mjs（61 项）。
+
+部署：Cloudflare Workers Builds 连接 ssr-v2 分支、根目录 trade，推送自动部署。
