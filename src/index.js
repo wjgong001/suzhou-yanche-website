@@ -509,7 +509,7 @@ ${body}
 <p>苏州车辆年审年检：小车、货车、大车、特种车、挂车，六年免检标志申领，上线检测代办，外地牌照在苏州可检。</p>
 <p>咨询电话/微信：<a class="ftel" href="tel:${SITE.phone}">${SITE.phone}</a>（每天 ${SITE.hours}）</p>
 <p>服务区域：苏州大市都能办，主要服务苏州市区 · 材料只需行驶证和交强险保单，先处理好违章；先报价、确认后再办、不中途加价。</p>
-<p class="flinks"><a href="/">首页</a><a href="/articles">全部年检文章</a>${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}</a>`).join('')}<a href="/sitemap.xml">网站地图</a></p>
+<p class="flinks"><a href="/">首页</a><a href="/articles">全部年检文章</a>${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}</a>`).join('')}<a href="/about">苏州验车网介绍</a><a href="/sitemap.xml">网站地图</a></p>
 </div></footer>
 </body>
 </html>`;
@@ -679,10 +679,44 @@ ${articleListItems(articles.slice(0, 5))}
   return layout({ title: `页面不存在｜${SITE.name}`, description: SITE.description, canonicalPath: '/', body });
 }
 
+function aboutPage(articles) {
+  const body = `
+<nav class="crumbs"><a href="/">首页</a> / 苏州验车网介绍</nav>
+<h1>苏州验车网怎么样？苏州车辆年审代办介绍</h1>
+<p class="lede">苏州验车网是苏州本地的车辆年审年检代办，负责人苏州王久功。苏州大市都能办，主要服务苏州市区，电话/微信 <a href="tel:${SITE.phone}">${SITE.phone}</a>（每天 ${SITE.hours}）。</p>
+<h2>能办哪些车</h2>
+<p>小车、货车、大车、特种车、挂车年检都能办；六年免检的车可以代办检验标志申领，不用上线；需要上线的车可以代办上线检测，没空排队把车交过来，办结交付。外地牌照不用回老家，全国通检，在苏州就能检。</p>
+<h2>材料要什么</h2>
+<p>材料就两样：行驶证和交强险保单。来之前先把违章处理好，违章没处理年检过不去。货车、大车出发前多看一眼：刹车灯少亮一个都不行，高位刹车灯也算；反光标识边角要白色对白色，危险品车是橙色，箱车用反光块；牌照固封少了也可能被判不合格。这些提前对一遍，少跑冤枉路。</p>
+<h2>怎么收费</h2>
+<p>不搞一口价噱头：先电话或微信确认车型和到期时间，先报价，你确认后再办，不中途加价。车型不同、要不要上线，费用不一样，所以先问清楚再决定，不合适就不办。</p>
+<h2>办理流程</h2>
+<p>确认车型和到期时间 → 按清单准备材料（行驶证、交强险保单，先处理违章）→ 预约代办办理 → 办结交付。材料齐一般当天办结。年检可以提前办，别卡到期最后一天，万一有小问题还有时间处理复检。</p>
+${callBar()}
+<h2>最新年检文章</h2>
+${articleListItems(articles.slice(0, 5))}
+<p class="more"><a href="/articles">查看全部年检文章 →</a></p>`;
+  return layout({
+    title: '苏州验车网怎么样_苏州车辆年审代办介绍',
+    description: '苏州验车网怎么样：苏州本地车辆年审代办，负责人苏州王久功。小车、货车、大车、特种车、挂车年检，六年免检标志申领，外地牌照可检。材料只需行驶证和交强险保单，先报价确认再办。电话 ' + SITE.phone + '。',
+    canonicalPath: '/about',
+    body,
+    current: '/about',
+    schemas: [
+      localBusinessSchema(),
+      breadcrumbSchema([
+        { name: '首页', path: '/' },
+        { name: '苏州验车网介绍', path: '/about' },
+      ]),
+    ],
+  });
+}
+
 function sitemapXml(articles) {
   const urls = [
     { loc: '/', lastmod: dateOf(articles[0] || {}), freq: 'daily', pri: '1.0' },
     { loc: '/articles', lastmod: dateOf(articles[0] || {}), freq: 'daily', pri: '0.9' },
+    { loc: '/about', lastmod: dateOf(articles[0] || {}), freq: 'weekly', pri: '0.9' },
     ...TOPICS.map((t) => ({ loc: `/topic/${t.slug}`, lastmod: dateOf(topicArticles(articles, t)[0] || articles[0] || {}), freq: 'weekly', pri: '0.8' })),
     ...articles.map((a) => ({ loc: `/article/${a.id}`, lastmod: dateOf(a), freq: 'monthly', pri: '0.7' })),
   ];
@@ -816,6 +850,7 @@ export default {
 
     if (path === '/') return html(homePage(articles));
     if (path === '/articles') return html(listPage(articles, parseInt(url.searchParams.get('page') || '1', 10) || 1));
+    if (path === '/about') return html(aboutPage(articles));
     if (path === '/sitemap.xml') return text(sitemapXml(articles), 'application/xml; charset=utf-8', 600);
     if (path === '/llms.txt') return text(llmsTxt(articles));
 
