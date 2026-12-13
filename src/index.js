@@ -73,7 +73,9 @@ const TOPICS = [
 const PAGE_SIZE = 20;
 const CACHE_MS = 5 * 60 * 1000; // 文章数据进程内缓存 5 分钟
 const FAIL_BACKOFF_MS = 60 * 1000; // 刷新失败后 60 秒内不再重试，避免打爆 CMS 额度
-const FETCH_TIMEOUT_MS = 8 * 1000;
+const FETCH_TIMEOUT_MS = 20 * 1000; // CMS 慢但能回来，超时放宽到 20 秒
+const EDGE_TTL_MS = 30 * 60 * 1000; // Cache API 缓存 30 分钟，过期刷新失败用过期缓存
+const EDGE_KEY = 'https://cache.local/articles-yanche';
 let cache = { at: 0, articles: null };
 let inflight = null; // 并发请求合并为一次刷新
 let lastFailAt = 0;
@@ -114,6 +116,30 @@ function dateZh(a) {
   return d ? d.replace(/-/g, '年').replace(/年(\d\d)$/, '年$1日').replace(/年(\d\d)年/, '年$1月') : '';
 }
 
+
+// Cache API 第二层缓存：跨 isolate 共享；本地测试无 caches 时降级跳过
+async function edgeGet() {
+  try {
+    if (typeof caches === 'undefined' || !caches.default) return null;
+    const res = await caches.default.match(EDGE_KEY);
+    if (!res) return null;
+    const d = await res.json();
+    if (d && Array.isArray(d.articles) && d.articles.length) return d;
+  } catch {}
+  return null;
+}
+async function edgePut(articles) {
+  try {
+    if (typeof caches === 'undefined' || !caches.default) return;
+    await caches.default.put(
+      EDGE_KEY,
+      new Response(JSON.stringify({ at: Date.now(), articles }), {
+        headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=604800' },
+      })
+    );
+  } catch {}
+}
+
 async function refreshArticles(env) {
   const urls = (env.API_URL ? env.API_URL.split(',') : DEFAULT_API_URLS).map((u) => u.trim()).filter(Boolean);
   for (const url of urls) {
@@ -142,6 +168,7 @@ async function refreshArticles(env) {
         .sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || ''));
       if (!articles.length) throw new Error('empty list');
       cache = { at: Date.now(), articles };
+      await edgePut(articles);
       lastFailAt = 0;
       lastErr = null;
       return articles;
@@ -161,12 +188,29 @@ async function loadArticles(env) {
   if (cache.articles && now - cache.at < CACHE_MS) return cache.articles;
   if (inflight) return inflight;
   // 刚刷新失败过：60 秒内不再请求 CMS（防额度打爆后雪崩重试）；
-  // 有旧缓存用旧缓存，没有就快速走兜底页
+  // 有任何缓存（进程内或 Cache API）就用缓存渲染，绝不 503
   if (now - lastFailAt < FAIL_BACKOFF_MS) {
     if (cache.articles) return cache.articles;
+    const edge = await edgeGet();
+    if (edge) {
+      cache = { at: edge.at || 0, articles: edge.articles };
+      return edge.articles;
+    }
     if (lastErr) throw lastErr;
   }
-  inflight = refreshArticles(env).finally(() => { inflight = null; });
+  inflight = (async () => {
+    const edge = await edgeGet();
+    if (edge && now - (edge.at || 0) < EDGE_TTL_MS) {
+      cache = { at: edge.at, articles: edge.articles };
+      return edge.articles;
+    }
+    try {
+      return await refreshArticles(env);
+    } catch (e) {
+      if (edge) return edge.articles; // 过期缓存也比 503 强
+      throw e;
+    }
+  })().finally(() => { inflight = null; });
   return inflight;
 }
 
