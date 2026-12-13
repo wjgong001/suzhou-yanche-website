@@ -633,7 +633,7 @@ function articlePage(articles, article) {
 <nav class="crumbs"><a href="/">首页</a> / <a href="/articles">年检文章</a>${myTopics.length ? ` / <a href="/topic/${myTopics[0].slug}">${myTopics[0].name}</a>` : ''}</nav>
 <article>
 <h1>${esc(article.title)}</h1>
-<p class="meta">作者 苏州王久功 · 发布 <time datetime="${(article.createdAt||'').slice(0,10)}">${dateZh({createdAt:article.createdAt})}</time>${article.updatedAt && article.updatedAt.slice(0,10)!==(article.createdAt||'').slice(0,10) ? ` · 更新 <time datetime="${article.updatedAt.slice(0,10)}">${dateZh({createdAt:article.updatedAt})}</time>` : ''}</p>
+<p class="meta">作者 <a href="/about">苏州王久功</a> · 发布 <time datetime="${(article.createdAt||'').slice(0,10)}">${dateZh({createdAt:article.createdAt})}</time>${article.updatedAt && article.updatedAt.slice(0,10)!==(article.createdAt||'').slice(0,10) ? ` · 更新 <time datetime="${article.updatedAt.slice(0,10)}">${dateZh({createdAt:article.updatedAt})}</time>` : ''}</p>
 ${renderContent(article.content)}
 </article>
 ${callBar()}
