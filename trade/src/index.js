@@ -57,7 +57,7 @@ const TOPICS = [
 const PAGE_SIZE = 20;
 const CACHE_MS = 5 * 60 * 1000; // 文章数据进程内缓存 5 分钟
 const FAIL_BACKOFF_MS = 60 * 1000; // 刷新失败后 60 秒内不再重试，避免打爆 CMS 额度
-const FETCH_TIMEOUT_MS = 20 * 1000; // CMS 慢但能回来，超时放宽到 20 秒
+const FETCH_TIMEOUT_MS = 45 * 1000; // CMS 实测能慢到 20 秒以上，同步等待超时放宽到 45 秒
 const EDGE_TTL_MS = 30 * 60 * 1000; // Cache API 缓存 30 分钟，过期刷新失败用过期缓存
 const EDGE_KEY = 'https://cache.local/articles-trade';
 let cache = { at: 0, articles: null };
@@ -169,35 +169,44 @@ async function refreshArticles(env) {
   throw lastErr || new Error('no api'); // 从未取到数据才走兜底页
 }
 
-async function loadArticles(env) {
-  const now = Date.now();
-  if (cache.articles && now - cache.at < CACHE_MS) return cache.articles;
-  if (inflight) return inflight;
-  // 刚刷新失败过：60 秒内不再请求 CMS（防额度打爆后雪崩重试）；
-  // 有任何缓存（进程内或 Cache API）就用缓存渲染，绝不 503
-  if (now - lastFailAt < FAIL_BACKOFF_MS) {
-    if (cache.articles) return cache.articles;
-    const edge = await edgeGet();
-    if (edge) {
-      cache = { at: edge.at || 0, articles: edge.articles };
-      return edge.articles;
-    }
-    if (lastErr) throw lastErr;
+// 启动一次刷新（并发合并）；失败吞错返回 null，退避由 refreshArticles 记 lastFailAt
+function startRefresh(env) {
+  if (!inflight) {
+    inflight = refreshArticles(env)
+      .catch(() => null)
+      .finally(() => { inflight = null; });
   }
-  inflight = (async () => {
-    const edge = await edgeGet();
-    if (edge && now - (edge.at || 0) < EDGE_TTL_MS) {
-      cache = { at: edge.at, articles: edge.articles };
-      return edge.articles;
-    }
-    try {
-      return await refreshArticles(env);
-    } catch (e) {
-      if (edge) return edge.articles; // 过期缓存也比 503 强
-      throw e;
-    }
-  })().finally(() => { inflight = null; });
   return inflight;
+}
+
+// stale-while-revalidate：有任何缓存（进程内或 Cache API，哪怕过期）立即渲染，
+// 过期则 ctx.waitUntil 后台刷新；只有完全没缓存才同步等 CMS。
+// CMS 实测能慢到 20 秒以上，同步等会让首页在 200/503 间跳动。
+async function loadArticles(env, ctx) {
+  const now = Date.now();
+  const backoff = now - lastFailAt < FAIL_BACKOFF_MS; // 刚失败过 60 秒内不重试，防雪崩打爆额度
+  const bgRefresh = () => {
+    if (backoff) return;
+    const p = startRefresh(env);
+    if (ctx && ctx.waitUntil) ctx.waitUntil(p); // 本地测试无 ctx 时跳过，不挂测试
+  };
+  if (cache.articles) {
+    // 进程内缓存来自 CMS 按 5 分钟判新鲜，来自 Cache API 按 30 分钟判
+    const ttl = cache.fromEdge ? EDGE_TTL_MS : CACHE_MS;
+    if (now - cache.at >= ttl) bgRefresh();
+    return cache.articles;
+  }
+  const edge = await edgeGet();
+  if (edge) {
+    cache = { at: edge.at || 0, articles: edge.articles, fromEdge: true };
+    if (now - (edge.at || 0) >= EDGE_TTL_MS) bgRefresh();
+    return edge.articles;
+  }
+  // 完全没缓存：同步等 CMS（45 秒超时），冷启动等一次换后面全缓存
+  if (backoff && lastErr) throw lastErr;
+  const articles = await startRefresh(env);
+  if (articles) return articles;
+  throw lastErr || new Error('no api');
 }
 
 function topicsOf(article) {
@@ -841,7 +850,7 @@ const LEGACY_REDIRECTS = {
 };
 
 export default {
-  async fetch(request, env = {}) {
+  async fetch(request, env = {}, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
 
@@ -871,7 +880,7 @@ export default {
 
     let articles;
     try {
-      articles = await loadArticles(env);
+      articles = await loadArticles(env, ctx);
     } catch (e) {
       return html(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${SITE.name}</title></head><body><h1>${SITE.name}</h1><p>${esc(SITE.tagline)}</p><p>Site temporarily unavailable. Message us on WhatsApp: <a href="${SITE.whatsappLink}">${SITE.whatsapp}</a></p></body></html>`, 503);
     }
