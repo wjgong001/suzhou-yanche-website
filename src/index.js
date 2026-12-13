@@ -140,7 +140,67 @@ async function edgePut(articles) {
   } catch {}
 }
 
+function normalizeArticles(list) {
+  return list
+    .filter((a) => a && a.id && a.title)
+    .map((a) => ({
+      id: String(a.id),
+      title: String(a.title),
+      content: String(a.content || ''),
+      coverImage: a.coverImage || '',
+      createdAt: a.createdAt || '',
+      updatedAt: a.updatedAt || a.createdAt || '',
+    }))
+    .sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || ''));
+}
+
+// 直读 KV（绕开慢 CMS，2026-12-13）：CMS 的 _c 整表缓存 TTL 只有 60 秒，
+// 过期后逐篇顺序全量读，接口慢到 20-38 秒还吃 KV 读取额度；CMS 代码又无法
+// 安全在编辑器改。前台绑同一命名空间：读 _c 并续命到 1 天；无 _c 时并行
+// 全量读一遍重建 _c。任何异常抛给调用方回退 API fetch。
+async function refreshFromKV(env) {
+  const kv = env.YANCHE_ARTICLES;
+  const cached = await kv.get('_c');
+  if (cached) {
+    const articles = normalizeArticles(JSON.parse(cached));
+    if (!articles.length) throw new Error('empty _c');
+    // 续命：把 _c 的过期时间推到 1 天后，避免 CMS 的 60 秒 TTL 反复触发全量读
+    try { await kv.put('_c', cached, { expirationTtl: 86400 }); } catch {}
+    return articles;
+  }
+  const keys = [];
+  let cursor;
+  do {
+    const page = await kv.list(cursor ? { cursor } : {});
+    for (const k of page.keys) if (!k.name.startsWith('_')) keys.push(k.name);
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  const raws = await Promise.all(keys.map((name) => kv.get(name)));
+  const list = [];
+  for (const raw of raws) {
+    if (!raw) continue;
+    try { list.push(JSON.parse(raw)); } catch {}
+  }
+  const articles = normalizeArticles(list);
+  if (!articles.length) throw new Error('empty kv');
+  try { await kv.put('_c', JSON.stringify(articles), { expirationTtl: 86400 }); } catch {}
+  return articles;
+}
+
 async function refreshArticles(env) {
+  // 优先直读 KV；无绑定（本地测试）或 KV 异常时回退 API fetch
+  if (env.YANCHE_ARTICLES) {
+    try {
+      const articles = await refreshFromKV(env);
+      cache = { at: Date.now(), articles };
+      await edgePut(articles);
+      lastFailAt = 0;
+      lastErr = null;
+      return articles;
+    } catch (e) {
+      lastErr = e; // 落到下面 API 路径再试
+    }
+  }
   const urls = (env.API_URL ? env.API_URL.split(',') : DEFAULT_API_URLS).map((u) => u.trim()).filter(Boolean);
   for (const url of urls) {
     const ctrl = new AbortController();
@@ -155,17 +215,7 @@ async function refreshArticles(env) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       const list = Array.isArray(data) ? data : data.articles || data.data || data.items || [];
-      const articles = list
-        .filter((a) => a && a.id && a.title)
-        .map((a) => ({
-          id: String(a.id),
-          title: String(a.title),
-          content: String(a.content || ''),
-          coverImage: a.coverImage || '',
-          createdAt: a.createdAt || '',
-          updatedAt: a.updatedAt || a.createdAt || '',
-        }))
-        .sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || ''));
+      const articles = normalizeArticles(list);
       if (!articles.length) throw new Error('empty list');
       cache = { at: Date.now(), articles };
       await edgePut(articles);

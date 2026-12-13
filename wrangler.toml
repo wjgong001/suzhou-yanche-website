@@ -11,3 +11,11 @@ compatibility_date = "2026-12-01"
 # 必须走 yanche-cms 的 workers.dev 地址取数。
 [vars]
 API_URL = "https://yanche-cms.xiyinli001.workers.dev/api/public/articles"
+
+# 前台直读 CMS 同一 KV 命名空间，绕开慢 CMS 接口（2026-12-13）：
+# CMS 的 _c 整表缓存 TTL 只有 60 秒，过期后逐篇全量读导致接口 20-38 秒、吃 KV 额度，
+# 且 CMS 代码无法安全在编辑器改。前台绑同一命名空间读 _c 并续命到 1 天；
+# KV 路径异常时代码自动回退 API_URL fetch。
+[[kv_namespaces]]
+binding = "YANCHE_ARTICLES"
+id = "f2dadaaf9738471a806948147253d2d8"
