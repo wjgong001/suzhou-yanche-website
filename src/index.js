@@ -509,7 +509,7 @@ ${body}
 <p>苏州车辆年审年检：小车、货车、大车、特种车、挂车，六年免检标志申领，上线检测代办，外地牌照在苏州可检。</p>
 <p>咨询电话/微信：<a class="ftel" href="tel:${SITE.phone}">${SITE.phone}</a>（每天 ${SITE.hours}）</p>
 <p>服务区域：苏州大市都能办，主要服务苏州市区 · 材料只需行驶证和交强险保单，先处理好违章；先报价、确认后再办、不中途加价。</p>
-<p class="flinks"><a href="/">首页</a><a href="/articles">全部年检文章</a>${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}</a>`).join('')}<a href="/about">苏州验车网介绍</a><a href="/sitemap.xml">网站地图</a></p>
+<p class="flinks"><a href="/">首页</a><a href="/articles">全部年检文章</a>${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}</a>`).join('')}<a href="/about">苏州验车网介绍</a><a href="https://daquan.suzhouyanche.cn/">苏州检测站大全</a><a href="/sitemap.xml">网站地图</a></p>
 </div></footer>
 </body>
 </html>`;
