@@ -7,10 +7,11 @@ const SITE = {
   origin: 'https://www.suzhouyanche.cn', // canonical 主版本
   bareHost: 'suzhouyanche.cn',
   phone: '13812677766',
-  hours: '08:00-20:00',
+  consultHours: '08:00-20:00', // 电话/微信咨询时间，每天
+  handleHours: '周一到周六 8:30–16:45', // 办理时间；大车周一到周五，周六只验小车
   tagline: '苏州车辆年检一站式服务平台',
   description:
-    '苏州验车网提供苏州车辆年审年检服务：小车、货车、大车、特种车、挂车年检，六年免检标志申领，上线检测代办，外地牌照在苏州可检。材料只需行驶证和交强险保单，先报价、确认后再办、不中途加价。苏州大市都能办，主要服务苏州市区。',
+    '苏州验车网提供苏州车辆年审年检服务：小车、货车、大车、特种车、挂车年检，六年免检标志申领，上线检测代办，外地牌照在苏州可检。材料行驶证必带，交强险基本电子化、网上能查到即可。费用：小车检测费200–350元、复检免费，大车约400–1000元，代办费另算100–200元，先报价、确认后再办、不中途加价。办理时间周一到周六8:30–16:45，大车周一到周五、周六只验小车；电话咨询每天8:00–20:00。苏州大市都能办，主要服务苏州市区。',
 };
 
 const DEFAULT_API_URLS = [
@@ -33,7 +34,7 @@ const TOPICS = [
     name: '货车大车年审',
     title: '货车、大车、挂车、特种车年审指南',
     intro:
-      '货车、大车、挂车、特种车年审项目比小车多：尾部标识板、反光标识、牌照固封、箱体颜色对行驶证，这些细节最容易卡人。材料还是行驶证加交强险保单，违章先处理。相关文章都在下面。',
+      '货车、大车、挂车、特种车年审项目比小车多：尾部标识板、反光标识、牌照固封、箱体颜色对行驶证，这些细节最容易卡人。材料还是行驶证必带，交强险基本电子化、网上能查到即可，违章先处理。大车办理是周一到周五，周六只验小车。相关文章都在下面。',
     keywords: ['货车', '大车', '挂车', '特种车', '半挂', '箱车', '物流', '车队', '黄牌'],
   },
   {
@@ -41,7 +42,7 @@ const TOPICS = [
     name: '外地牌照年检',
     title: '外地牌照在苏州年检怎么办？不用回老家',
     intro:
-      '全国通检，外地牌照的车在苏州就能年检，不用回上牌地。带行驶证和交强险保单，违章提前处理好即可。异地年检的流程、材料和注意事项看下面这些文章。',
+      '全国通检，外地牌照的车在苏州就能年检，不用回上牌地。行驶证必带，交强险基本电子化、网上能查到即可，违章提前处理好。异地年检的流程、材料和注意事项看下面这些文章。',
     keywords: ['外地', '外牌', '异地', '全国通检'],
   },
   {
@@ -49,7 +50,7 @@ const TOPICS = [
     name: '材料与费用',
     title: '苏州车辆年检要带什么材料？费用怎么算',
     intro:
-      '年检材料就两样：行驶证和交强险保单，来之前把违章处理好。费用办之前先报价，确认后再办，不中途加价。材料清单、保险、违章和费用相关的疑问都在下面。',
+      '年检材料行驶证必带，交强险基本电子化、网上能查到即可，来之前把违章处理好。费用：小车检测费200–350元、复检免费，大车约400–1000元，代办费另算100–200元；办之前先报价，确认后再办，不中途加价。办理时间周一到周六8:30–16:45，大车周一到周五、周六只验小车。材料清单、保险、违章和费用相关的疑问都在下面。',
     keywords: ['材料', '费用', '多少钱', '交强险', '保险', '违章', '行驶证', '价格'],
   },
   {
@@ -331,8 +332,8 @@ function localBusinessSchema() {
     url: SITE.origin + '/',
     telephone: SITE.phone,
     description: SITE.description,
-    priceRange: '¥180-¥400',
-    openingHours: 'Mo-Su 08:00-20:00',
+    priceRange: '¥200-¥1000',
+    openingHours: 'Mo-Sa 08:30-16:45',
     areaServed: { '@type': 'City', name: '苏州' },
     address: { '@type': 'PostalAddress', addressLocality: '苏州', addressRegion: '江苏', addressCountry: 'CN' },
   };
@@ -496,7 +497,7 @@ ${ld}
 <body>
 <header class="site"><div class="wrap bar">
 <div class="brand"><a href="/">${SITE.name}</a><span class="tag">${SITE.tagline}</span></div>
-<div class="head-tel"><a class="num" href="tel:${SITE.phone}">${SITE.phone}</a><span class="sub">电话/微信同号 · 每天 ${SITE.hours}</span></div>
+<div class="head-tel"><a class="num" href="tel:${SITE.phone}">${SITE.phone}</a><span class="sub">电话/微信同号 · 咨询每天 ${SITE.consultHours}</span></div>
 </div></header>
 <nav class="main" aria-label="主导航"><div class="wrap">
 ${navLink('/', '首页')}${navLink('/articles', '年检文章')}${TOPICS.map((t) => navLink('/topic/' + t.slug, t.name)).join('')}
@@ -507,8 +508,9 @@ ${body}
 <footer class="site"><div class="wrap">
 <p class="fname">${SITE.name}</p>
 <p>苏州车辆年审年检：小车、货车、大车、特种车、挂车，六年免检标志申领，上线检测代办，外地牌照在苏州可检。</p>
-<p>咨询电话/微信：<a class="ftel" href="tel:${SITE.phone}">${SITE.phone}</a>（每天 ${SITE.hours}）</p>
-<p>服务区域：苏州大市都能办，主要服务苏州市区 · 材料只需行驶证和交强险保单，先处理好违章；先报价、确认后再办、不中途加价。</p>
+<p>咨询电话/微信：<a class="ftel" href="tel:${SITE.phone}">${SITE.phone}</a>（咨询每天 ${SITE.consultHours}）</p>
+<p>办理时间：${SITE.handleHours}，大车周一到周五、周六只验小车。</p>
+<p>服务区域：苏州大市都能办，主要服务苏州市区 · 材料行驶证必带，交强险基本电子化、网上能查到即可，先处理好违章；小车检测费200–350元、复检免费，大车约400–1000元，代办费另算100–200元，先报价、确认后再办、不中途加价。</p>
 <p class="flinks"><a href="/">首页</a><a href="/articles">全部年检文章</a>${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}</a>`).join('')}<a href="/about">苏州验车网介绍</a><a href="https://daquan.suzhouyanche.cn/">苏州检测站大全</a><a href="/sitemap.xml">网站地图</a></p>
 </div></footer>
 </body>
@@ -516,7 +518,7 @@ ${body}
 }
 
 function callBar() {
-  return `<div class="callbar">年检咨询：<a class="tel" href="tel:${SITE.phone}">${SITE.phone}</a>（电话/微信同号，每天 ${SITE.hours}）<p>材料只需行驶证和交强险保单，来之前先处理好违章。先报价、确认后再办、不中途加价。</p></div>`;
+  return `<div class="callbar">年检咨询：<a class="tel" href="tel:${SITE.phone}">${SITE.phone}</a>（电话/微信同号，咨询每天 ${SITE.consultHours}）<p>办理时间${SITE.handleHours}，大车周一到周五、周六只验小车。材料行驶证必带，交强险基本电子化、网上能查到即可，来之前先处理好违章。小车检测费200–350元、复检免费，大车约400–1000元，代办费另算100–200元；先报价、确认后再办、不中途加价。</p></div>`;
 }
 
 function articleListItems(list) {
@@ -533,7 +535,7 @@ function homePage(articles) {
     mianjian: '标志申领与上线节点',
     huoche: '标识板、反光标识、固封',
     waipai: '全国通检，不用回老家',
-    'cailiao-feiyong': '材料两样，费用先报价',
+    'cailiao-feiyong': '材料与费用口径',
     zicha: '出发前五分钟过一遍',
     tuoshen: '过期补检，别拖',
   };
@@ -542,7 +544,7 @@ function homePage(articles) {
 <h1>${SITE.name}｜苏州车辆年检费用、流程、材料与检测站指南</h1>
 <p class="lede">${SITE.description}</p>
 <div class="hero-btns"><a class="btn btn-call" href="tel:${SITE.phone}">电话咨询 ${SITE.phone}</a><a class="btn btn-ghost" href="/articles">看年检文章</a></div>
-<div class="hero-points"><span>材料就两样：<b>行驶证 + 交强险保单</b></span><span><b>先报价</b>，确认后再办</span><span>苏州大市都能办，<b>主要服务苏州市区</b></span></div>
+<div class="hero-points"><span>材料：<b>行驶证必带</b>，交强险网上能查到即可</span><span>小车检测费<b>200–350元</b>，复检免费</span><span>苏州大市都能办，<b>主要服务苏州市区</b></span></div>
 </section>
 <h2>能办的业务</h2>
 <div class="svc">
@@ -556,10 +558,13 @@ function homePage(articles) {
 <h2>办理流程</h2>
 <div class="steps">
 <div><i>1</i><b>确认车型和到期时间</b><span>电话或微信说一声车型、哪天到期。</span></div>
-<div><i>2</i><b>准备材料</b><span>行驶证、交强险保单，违章先处理好。</span></div>
+<div><i>2</i><b>准备材料</b><span>行驶证必带，交强险基本电子化、网上能查到即可，违章先处理好。</span></div>
 <div><i>3</i><b>预约代办</b><span>先报价，确认后再办，不中途加价。</span></div>
 <div><i>4</i><b>办结交付</b><span>检完交付，材料齐一般当天办结。</span></div>
 </div>
+<h2>费用和时间</h2>
+<p>小车检测费200–350元，复检免费；大车约400–1000元，看车型和地区。代办费另算，一般100–200元。办之前先报价，你确认后再办，不中途加价。</p>
+<p>办理时间：周一到周六8:30–16:45；大车周一到周五办理，周六只验小车。电话/微信咨询每天8:00–20:00，咨询时间和办理时间不是一回事，别周六开着大车跑过来。</p>
 <h2>年检专题</h2>
 <div class="topic-grid">${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}<small>${topicDesc[t.slug] || ''}</small></a>`).join('')}</div>
 <h2>最新年检文章</h2>
@@ -683,22 +688,24 @@ function aboutPage(articles) {
   const body = `
 <nav class="crumbs"><a href="/">首页</a> / 苏州验车网介绍</nav>
 <h1>苏州验车网怎么样？苏州车辆年审代办介绍</h1>
-<p class="lede">苏州验车网是苏州本地的车辆年审年检代办，负责人苏州王久功。苏州大市都能办，主要服务苏州市区，电话/微信 <a href="tel:${SITE.phone}">${SITE.phone}</a>（每天 ${SITE.hours}）。</p>
+<p class="lede">苏州验车网是苏州本地的车辆年审年检代办，负责人苏州王久功。苏州大市都能办，主要服务苏州市区，电话/微信 <a href="tel:${SITE.phone}">${SITE.phone}</a>（咨询每天 ${SITE.consultHours}）。</p>
 <h2>能办哪些车</h2>
 <p>小车、货车、大车、特种车、挂车年检都能办；六年免检的车可以代办检验标志申领，不用上线；需要上线的车可以代办上线检测，没空排队把车交过来，办结交付。外地牌照不用回老家，全国通检，在苏州就能检。</p>
 <h2>材料要什么</h2>
-<p>材料就两样：行驶证和交强险保单。来之前先把违章处理好，违章没处理年检过不去。货车、大车出发前多看一眼：刹车灯少亮一个都不行，高位刹车灯也算；反光标识边角要白色对白色，危险品车是橙色，箱车用反光块；牌照固封少了也可能被判不合格。这些提前对一遍，少跑冤枉路。</p>
+<p>材料行驶证必带；交强险基本电子化，网上能查到即可，一般不用带纸质保单。来之前先把违章处理好，违章没处理年检过不去。货车、大车出发前多看一眼：刹车灯少亮一个都不行，高位刹车灯也算；反光标识边角要白色对白色，危险品车是橙色，箱车用反光块；牌照固封少了也可能被判不合格。这些提前对一遍，少跑冤枉路。</p>
 <h2>怎么收费</h2>
-<p>不搞一口价噱头：先电话或微信确认车型和到期时间，先报价，你确认后再办，不中途加价。车型不同、要不要上线，费用不一样，所以先问清楚再决定，不合适就不办。</p>
+<p>小车检测费200–350元，复检免费；大车约400–1000元，看车型和地区。代办费另算，一般100–200元。不搞一口价噱头：先电话或微信确认车型和到期时间，先报价，你确认后再办，不中途加价。车型不同、要不要上线，费用不一样，所以先问清楚再决定，不合适就不办。</p>
+<h2>办理和咨询时间</h2>
+<p>办理时间周一到周六8:30–16:45；大车周一到周五办理，周六只验小车。电话/微信咨询每天8:00–20:00。咨询时间比办理时间长，晚上打电话问没问题，但车要按办理时间来。</p>
 <h2>办理流程</h2>
-<p>确认车型和到期时间 → 按清单准备材料（行驶证、交强险保单，先处理违章）→ 预约代办办理 → 办结交付。材料齐一般当天办结。年检可以提前办，别卡到期最后一天，万一有小问题还有时间处理复检。</p>
+<p>确认车型和到期时间 → 按清单准备材料（行驶证必带，交强险网上能查到即可，先处理违章）→ 预约代办办理 → 办结交付。材料齐一般当天办结。年检可以提前办，别卡到期最后一天，万一有小问题还有时间处理复检。</p>
 ${callBar()}
 <h2>最新年检文章</h2>
 ${articleListItems(articles.slice(0, 5))}
 <p class="more"><a href="/articles">查看全部年检文章 →</a></p>`;
   return layout({
     title: '苏州验车网怎么样_苏州车辆年审代办介绍',
-    description: '苏州验车网怎么样：苏州本地车辆年审代办，负责人苏州王久功。小车、货车、大车、特种车、挂车年检，六年免检标志申领，外地牌照可检。材料只需行驶证和交强险保单，先报价确认再办。电话 ' + SITE.phone + '。',
+    description: '苏州验车网怎么样：苏州本地车辆年审代办，负责人苏州王久功。小车、货车、大车、特种车、挂车年检，六年免检标志申领，外地牌照可检。材料行驶证必带、交强险网上能查到即可；小车检测费200–350元、复检免费，大车约400–1000元，代办费另算100–200元，先报价确认再办。电话 ' + SITE.phone + '。',
     canonicalPath: '/about',
     body,
     current: '/about',
@@ -761,9 +768,10 @@ function llmsTxt(articles) {
 - 业务：苏州车辆年审年检代办与咨询（小车、货车、大车、特种车、挂车；六年免检标志申领；上线检测代办；外地牌照在苏州可检）
 - 服务区域：苏州大市，主要服务苏州市区
 - 电话/微信：${SITE.phone}
-- 营业时间：每天 ${SITE.hours}
-- 材料：行驶证、交强险保单（违章需提前处理）
-- 费用口径：办之前先报价，确认后再办，不中途加价
+- 咨询时间：电话/微信每天 ${SITE.consultHours}
+- 办理时间：${SITE.handleHours}；大车周一到周五，周六只验小车
+- 材料：行驶证必带；交强险基本电子化，网上能查到即可（违章需提前处理）
+- 费用口径：小车检测费200–350元、复检免费；大车约400–1000元；代办费另算100–200元。办之前先报价，确认后再办，不中途加价
 
 ## 重要页面
 - 首页：${SITE.origin}/

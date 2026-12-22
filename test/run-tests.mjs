@@ -29,7 +29,7 @@ let r = await get('/');
 check('首页 200', r.status === 200);
 check('首页含最新文章标题', r.body.includes(articles[0].title));
 check('首页含电话可点拨', r.body.includes('href="tel:13812677766"'));
-check('首页 LocalBusiness 结构化数据', r.body.includes('"LocalBusiness"') && r.body.includes('¥180-¥400'));
+check('首页 LocalBusiness 结构化数据', r.body.includes('"LocalBusiness"') && r.body.includes('¥200-¥1000'));
 check('首页 canonical', r.body.includes('rel="canonical" href="https://www.suzhouyanche.cn/"'));
 check('首页无 JS 依赖（无 script src）', !/<script[^>]+src=/.test(r.body));
 
@@ -68,10 +68,14 @@ check('抽样文章 description 互不重复', descs.size === samples.length);
 r = await get(`/article/${articles[0].id}`); // 问答稿
 check('问答稿含 FAQPage 结构化数据', r.body.includes('"FAQPage"'));
 
+// about 品牌页
+r = await get('/about');
+check('about 200 且含品牌词与电话', r.status === 200 && r.body.includes('苏州验车网怎么样') && r.body.includes('13812677766') && r.body.includes('苏州王久功'));
+
 // sitemap
 r = await get('/sitemap.xml');
 const locCount = (r.body.match(/<loc>/g) || []).length;
-check('sitemap 含全部文章', locCount === articles.length + 2 + 6, `loc=${locCount} 期望=${articles.length + 8}`);
+check('sitemap 含全部文章', locCount === articles.length + 2 + 6 + 1, `loc=${locCount} 期望=${articles.length + 9}`);
 check('sitemap 含最新文章与真实 lastmod', r.body.includes(`/article/${articles[0].id}`) && r.body.includes(`<lastmod>${articles[0].createdAt.slice(0, 10)}</lastmod>`));
 
 // robots / llms
