@@ -712,7 +712,28 @@ async function leadsKeyOk(url) {
   return (await sha256Hex(key)) === LEADS_KEY_SHA256;
 }
 
-async function handleGujiaPost(request, env) {
+// 留资邮件通知：实时发到站主 Gmail。域名未开 Cloudflare 邮件路由，
+// send_email 绑定需目标地址验证且部署有风险，故用 FormSubmit 免费服务；
+// 首次提交会给收件箱发激活邮件，点激活后才开始转发。邮件失败不影响留资。
+async function notifyLeadEmail(lead) {
+  const subject = '回收网新留资：' + lead.car + ' ' + lead.phone;
+  const lines = [
+    '车型：' + lead.car,
+    '年份：' + (lead.year || '未填'),
+    '公里数：' + (lead.mileage || '未填'),
+    '电话：' + lead.phone,
+    '提交时间：' + new Date(lead.time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }),
+    '来源：苏州回收网旧车估价表单，请当天回电报价。',
+  ];
+  const resp = await fetch('https://formsubmit.co/ajax/xiyinli001@gmail.com', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ _subject: subject, _template: 'table', message: lines.join('\n') }),
+  });
+  if (!resp.ok) throw new Error('mail http ' + resp.status);
+}
+
+async function handleGujiaPost(request, env, ctx) {
   const kv = env && env.HUISHOU_LEADS;
   if (!kv) return jsonResp({ ok: false, error: '表单暂时不可用，请直接打电话 ' + SITE.phone }, 503);
   let data = {};
@@ -752,6 +773,8 @@ async function handleGujiaPost(request, env) {
       ua: request.headers.get('user-agent') || '',
     };
     await kv.put(key, JSON.stringify(lead));
+    const mail = notifyLeadEmail(lead).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(mail);
     return jsonResp({ ok: true, message: '已收到，今天回电报价', key });
   } catch (e) {
     return jsonResp({ ok: false, error: '表单暂时不可用，请直接打电话 ' + SITE.phone }, 503);
@@ -926,7 +949,7 @@ export default {
 
     // 旧车估价表单页与留资接口（不依赖文章数据，放在 loadArticles 之前）
     if (path === '/tool/gujia' && request.method === 'GET') return html(gujiaPage());
-    if (path === '/api/gujia' && request.method === 'POST') return handleGujiaPost(request, env);
+    if (path === '/api/gujia' && request.method === 'POST') return handleGujiaPost(request, env, ctx);
     if (path === '/api/gujia/list' && (request.method === 'GET' || request.method === 'DELETE'))
       return handleGujiaList(request, url, env);
 
