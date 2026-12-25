@@ -784,7 +784,7 @@ async function handleGujiaPost(request, env, ctx) {
       ua: request.headers.get('user-agent') || '',
     };
     await kv.put(key, JSON.stringify(lead));
-    const mail = notifyLeadEmail(lead, env).catch(() => {});
+    const mail = notifyLeadEmail(lead, env).then(() => kv.put('maillog:' + ts, 'ok SEND_EMAIL=' + !!(env && env.SEND_EMAIL), { expirationTtl: 86400 })).catch((e) => kv.put('maillog:' + ts, 'err SEND_EMAIL=' + !!(env && env.SEND_EMAIL) + ' ' + String(e && e.message || e), { expirationTtl: 86400 }));
     if (ctx && ctx.waitUntil) ctx.waitUntil(mail);
     return jsonResp({ ok: true, message: '已收到，今天回电报价', key });
   } catch (e) {
@@ -815,7 +815,10 @@ async function handleGujiaList(request, url, env) {
         leads.push({ key, raw });
       }
     }
-    return jsonResp({ ok: true, count: leads.length, leads });
+    const ml = await kv.list({ prefix: 'maillog:', limit: 20 });
+    const maillogs = [];
+    for (const k of ml.keys) maillogs.push({ key: k.name, value: await kv.get(k.name) });
+    return jsonResp({ ok: true, count: leads.length, leads, maillogs });
   } catch (e) {
     return jsonResp({ ok: false, error: '读取失败' }, 503);
   }
