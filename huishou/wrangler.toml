@@ -16,3 +16,8 @@ API_URL = "https://huishou-cms.xiyinli001.workers.dev/api/public/articles,https:
 # 若绑定未生效，表单接口返回 503 并提示直接拨电话，不影响其他页面。
 [[kv_namespaces]]
 binding = "HUISHOU_LEADS"
+
+# 留资邮件通知：Email Routing 已启用、目标地址已验证（2026-12-25）。
+[[send_email]]
+name = "SEND_EMAIL"
+destination_address = "xiyinli001@gmail.com"
