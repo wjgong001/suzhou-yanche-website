@@ -10,10 +10,10 @@ const SITE = {
   origin: 'https://suzhoutrade.com', // canonical (bare domain, same as old site)
   wwwHost: 'www.suzhoutrade.com',
   whatsapp: '+853 6323 6249',
-  whatsappLink: 'https://wa.me/85363236249',
-  tagline: 'Used Cars from Suzhou, China — Inspected Before Export',
+  whatsappLink: 'https://wa.me/85363236249?text=' + encodeURIComponent('Hi, I want to buy a used car from China. Model: / Year: / Budget: / Destination port:'),
+  tagline: 'Buy Used Cars from China — We Find & Inspect It',
   description:
-    'SuzhouTrade helps overseas buyers source used cars in Suzhou, China. We inspect every car before export and send a written condition report with photos and video, then arrange export paperwork and shipping through licensed export partners.',
+    'Tell us the model, year range and budget. We find the car in China, inspect it in person, and send a written condition report with photos and video before you pay. Export paperwork and shipping are arranged through licensed export partners.',
 };
 
 // Same-zone subrequests do not trigger the CMS worker route (learned on
@@ -404,6 +404,8 @@ const NAV = [
   ['/how-it-works', 'How It Works'],
   ['/inspection', 'Inspection'],
   ['/export-process', 'Export Process'],
+  ['/import/nigeria', 'Import by Country'],
+  ['/model/toyota-rav4', 'Models'],
   ['/articles', 'Guides'],
   ['/faq', 'FAQ'],
 ];
@@ -440,7 +442,7 @@ ${body}
 </div></div></main>
 <footer class="site"><div class="wrap">
 <p class="fname">${SITE.name}</p>
-<p>Used cars sourced in Suzhou, China, inspected before export. Export paperwork and shipping arranged through licensed export partners.</p>
+<p>Used cars sourced in China to order, inspected before export. Export paperwork and shipping arranged through licensed export partners.</p>
 <p>WhatsApp: <a class="ftel" href="${SITE.whatsappLink}">${SITE.whatsapp}</a></p>
 <p class="flinks"><a href="/">Home</a><a href="/how-it-works">How It Works</a><a href="/inspection">Inspection</a><a href="/export-process">Export Process</a><a href="/articles">Guides</a><a href="/faq">FAQ</a><a href="/privacy">Privacy</a><a href="/sitemap.xml">Sitemap</a></p>
 </div></footer>
@@ -473,7 +475,7 @@ function homePage(articles) {
   const latest = articles.slice(0, 8);
   const body = `
 <section class="hero">
-<h1>Used Cars from Suzhou, China — Inspected Before Export</h1>
+<h1>Buy Used Cars from China — Tell Us the Model, We Find &amp; Inspect It</h1>
 <p class="lede">${SITE.description}</p>
 <div class="hero-btns"><a class="btn btn-wa" href="${SITE.whatsappLink}">WhatsApp ${SITE.whatsapp}</a><a class="btn btn-ghost" href="/how-it-works">How it works</a></div>
 <div class="hero-points"><span><b>Every car inspected</b> before export</span><span><b>Written report</b> with photos and video</span><span>Export via <b>licensed partners</b></span></div>
@@ -487,6 +489,10 @@ function homePage(articles) {
 <h2>How it works</h2>
 ${stepsHtml()}
 <p class="more"><a href="/how-it-works">Read the full process →</a></p>
+<h2>Import to your country</h2>
+<div class="topic-grid">${COUNTRIES.map((c) => `<a href="/import/${c.slug}">China to ${esc(c.name)}<small>Delivery to ${esc(c.port)}, inspected before export</small></a>`).join('')}</div>
+<h2>Models buyers ask us to find</h2>
+<div class="topic-grid">${MODELS.map((m) => `<a href="/model/${m.slug}">Used ${esc(m.name)} from China<small>Price on request, report before payment</small></a>`).join('')}</div>
 <h2>Guides for buyers</h2>
 <div class="topic-grid">${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}<small>${esc(t.intro)}</small></a>`).join('')}</div>
 <h2>Latest guides</h2>
@@ -494,7 +500,7 @@ ${articleListItems(latest)}
 <p class="more"><a href="/articles">View all ${articles.length} guides →</a></p>
 ${callBar()}`;
   return layout({
-    title: 'Used Cars from Suzhou, China — Inspected Before Export | SuzhouTrade',
+    title: 'Buy Used Cars from China — We Find & Inspect It | SuzhouTrade',
     description: SITE.description,
     canonicalPath: '/',
     body,
@@ -700,6 +706,8 @@ function articlePage(articles, article) {
 <p class="meta">${SITE.name} · <time datetime="${dateOf(article)}">${dateEn(article)}</time></p>
 ${renderContent(article.content)}
 </article>
+<h2>Looking for a car, not just a guide</h2>
+<p>Start from your destination: ${COUNTRIES.map((c) => `<a href="/import/${c.slug}">import from China to ${esc(c.name)}</a>`).join(' · ')}. Or from the model: ${MODELS.map((m) => `<a href="/model/${m.slug}">used ${esc(m.name)}</a>`).join(' · ')}.</p>
 ${callBar()}
 <h2>Related guides</h2>
 ${articleListItems(related)}
@@ -743,6 +751,81 @@ ${articleListItems(articles.slice(0, 5))}
   return layout({ title: 'Page Not Found | SuzhouTrade', description: SITE.description, canonicalPath: '/', body });
 }
 
+
+// --- Inquiry landing pages (2026-12-25 repositioning: quote-first, source to order) ---
+const COUNTRIES = [
+  { slug:'nigeria', name:'Nigeria', port:'Lagos (Apapa / Tin Can)', intro:'Nigeria is one of the biggest markets for used cars from China. Most buyers want durable Japanese and Chinese SUVs and sedans that local mechanics know well, shipped to Lagos by RoRo or container.',
+    notes:'Check the current Nigerian import rules before you order: vehicle age limits, duty and levies, and the documents your clearing agent needs all change from time to time, and the final word is Nigeria Customs. Left-hand drive is the norm. Tell us your clearing agent early so the paperwork names and details match what they expect at Apapa or Tin Can.' },
+  { slug:'kenya', name:'Kenya', port:'Mombasa', intro:'Kenyan buyers import used cars through Mombasa in large numbers, and Chinese-market SUVs, pickups and hybrids are getting more common on Kenyan roads. We source to order in China and inspect before anything ships.',
+    notes:'Kenya has age limits and pre-export inspection requirements for used vehicles, and right-hand drive is the standard. Cars sold new in China are left-hand drive, so be clear about what you can register before ordering. Confirm the current KEBS and KRA requirements with your clearing agent in Mombasa, then tell us the exact specification you need.' },
+  { slug:'ghana', name:'Ghana', port:'Tema', intro:'Ghanaian buyers bring used cars in through Tema, and demand for affordable SUVs and sedans from China keeps growing. We find the car after you ask, inspect it in person, and quote the full route to Tema.',
+    notes:'Check Ghana import rules before ordering: age limits, duty calculation and any restrictions on vehicle types are set by Ghana Customs and can change. Left-hand drive is standard in Ghana, which suits cars from the Chinese market. Share your clearing agent details early so documents are prepared the way they need them.' },
+  { slug:'uae', name:'UAE (Dubai)', port:'Jebel Ali, Dubai', intro:'Dubai is both a market and a re-export hub for used cars from China. Buyers in the UAE and traders re-exporting through Jebel Ali ask us for SUVs, sedans and new-energy cars sourced to order and inspected before export.',
+    notes:'If the car stays in the UAE, check local registration, age and specification requirements with the RTA or your emirate authority. If it is re-export, tell us the final destination country as well, because that affects which cars make sense and what documents the licensed export partner prepares. Jebel Ali handles both RoRo and container shipments.' },
+  { slug:'central-asia', name:'Central Asia', port:'your nearest rail or road terminal', intro:'Buyers in Kazakhstan, Uzbekistan, Kyrgyzstan and neighbouring markets import Chinese-market cars in volume, by rail, road and sea routes. We source to order, inspect in person, and quote delivery to your terminal through licensed export partners.',
+    notes:'Import rules, age limits, duties and registration requirements differ by country and change often, so confirm the current rules with your local broker before ordering. Tell us your city and preferred terminal, fuel type and budget, and we will check which models are realistic to source and ship on your route.' },
+];
+const MODELS = [
+  { slug:'toyota-rav4', name:'Toyota RAV4', intro:'The RAV4 is one of the most requested used SUVs from China: simple mechanicals, parts everywhere, and good resale in Africa, the Middle East and Central Asia. Chinese-market RAV4s come in petrol and hybrid versions.',
+    check:'On a RAV4 we pay special attention to accident repair on the front structure, hybrid battery health on hybrid versions, gearbox behaviour when hot, and mileage consistency against interior wear.' },
+  { slug:'toyota-corolla', name:'Toyota Corolla', intro:'The Corolla is the default affordable sedan for many import markets. Chinese-market Corollas, including hybrid versions, are plentiful, which means we can be picky about condition instead of taking the first car offered.',
+    check:'On a Corolla we check for taxi or ride-hailing use signs, engine oil consumption signs, CVT behaviour, and whether the mileage matches pedal, seat and steering-wheel wear.' },
+  { slug:'haval-h6', name:'Haval H6', intro:'The Haval H6 is one of China best-selling SUVs and a frequent export request: big cabin, modern equipment, and prices below Japanese rivals of the same year. Petrol and hybrid versions both appear on the used market.',
+    check:'On an H6 we check turbo and gearbox behaviour, electronics and screens, suspension noise over rough roads, and service history, because equipment-heavy cars need everything working before they ship.' },
+  { slug:'byd-ev', name:'BYD Electric & Hybrid Cars', intro:'BYD is the most asked-about Chinese new-energy brand overseas. Used BYD electric and plug-in hybrid cars can be sourced to order, but battery condition decides whether a specific car is worth shipping.',
+    check:'On a BYD we focus on battery health indicators, charging behaviour, fault codes, accident repair around the battery pack, and whether charging standards suit your country. If the battery story does not add up, we say so and keep looking.' },
+  { slug:'toyota-land-cruiser-prado', name:'Toyota Land Cruiser & Prado', intro:'Land Cruiser and Prado requests are about durability: buyers want a frame SUV that survives bad roads and holds value. Good examples in China are not cheap and not plentiful, so honest inspection matters more than speed.',
+    check:'On a Land Cruiser or Prado we check frame rust and repair, four-wheel-drive engagement, suspension, engine smoke and leaks, and any sign the odometer story does not match the wear.' },
+  { slug:'honda-cr-v', name:'Honda CR-V', intro:'The CR-V is a steady export request alongside the RAV4: comfortable, economical, and easy to maintain in most import markets. Chinese-market CR-Vs include petrol and hybrid versions.',
+    check:'On a CR-V we check CVT behaviour, engine condition and oil signs, accident repair, hybrid system health where fitted, and electronics including driver-assistance warnings.' },
+];
+function waLink(text){ return 'https://wa.me/85363236249?text=' + encodeURIComponent(text); }
+function countryPage(c){
+  const body = `
+<nav class="crumbs"><a href="/">Home</a> / Import to ${esc(c.name)}</nav>
+<h1>Import Used Cars from China to ${esc(c.name)}</h1>
+<p class="lede">${esc(c.intro)}</p>
+<div class="hero-btns"><a class="btn btn-wa" href="${waLink('Hi, I want to import a used car from China to '+c.name+'. Model: / Year: / Budget:')}">Ask on WhatsApp</a></div>
+<h2>How it works for ${esc(c.name)} buyers</h2>
+<p>You do not pick from a fixed stock list here, because used cars in China sell fast and a listing photo proves nothing. Instead you tell us the model, year range, fuel type and budget on WhatsApp. We check what is actually available through local dealers and sellers, shortlist the serious candidates, and inspect them in person. Inspection is our daily work: body and structure, engine and gearbox, mileage consistency, flood and accident signs, electronics and a road test.</p>
+<p>You then receive a written condition report with photos and video, including the faults we found, plus one clear quote for that specific car and the route to ${esc(c.port)}. Freight is quoted per route and per shipment method, because RoRo and container prices move with vessel schedules. You decide after seeing the report. If the car is not right, we say so and keep looking.</p>
+<h2>Shipping to ${esc(c.port)}</h2>
+<p>Cars leave China by RoRo vessel or in a container, depending on the route, the car and your preference. RoRo is usually simpler for a single drivable car. A container protects the car better and can make sense when shipping more than one vehicle or adding parts. Export paperwork and shipping are arranged through licensed export partners; we handle sourcing, inspection, preparation and delivery to port, and coordinate documents until the bill of lading is issued.</p>
+<h2>Before you order</h2>
+<p>${esc(c.notes)}</p>
+<p>Also budget beyond the car itself: freight, insurance if you want it, clearing agent fees, duty and taxes at destination, and local registration. We quote the China side clearly per car; destination charges are yours to confirm locally, and any seller who promises you an exact landed total without knowing your clearing situation is guessing.</p>
+<h2>Popular models we are asked to find</h2>
+<div class="topic-grid">${MODELS.map(m=>`<a href="/model/${m.slug}">${esc(m.name)}<small>Price on request, inspected before export</small></a>`).join('')}</div>
+<h2>Start with a message</h2>
+<p>Send the model, year range, budget and destination port. We reply with what is realistic, then inspection reports for real cars. No report, no payment pressure.</p>
+${callBar()}`;
+  return layout({ title:`Import Used Cars from China to ${c.name} — Inspected Before Export | SuzhouTrade`,
+    description:`Buy a used car from China for delivery to ${c.port}. Tell us the model and budget, we find and inspect it, send a written report with photos and video, then quote the route.`,
+    canonicalPath:`/import/${c.slug}`, body,
+    schemas:[orgSchema(), breadcrumbSchema([{name:'Home',path:'/'},{name:`Import to ${c.name}`,path:`/import/${c.slug}`}])] });
+}
+function modelPage(m){
+  const body = `
+<nav class="crumbs"><a href="/">Home</a> / ${esc(m.name)}</nav>
+<h1>Used ${esc(m.name)} from China — Price on Request, Inspected Before Export</h1>
+<p class="lede">${esc(m.intro)}</p>
+<div class="hero-btns"><a class="btn btn-wa" href="${waLink('Hi, I am looking for a used '+m.name+' from China. Year: / Budget: / Destination port:')}">Ask for a ${esc(m.name)} on WhatsApp</a></div>
+<h2>No stock list, no invented price</h2>
+<p>We do not publish a fixed price for the ${esc(m.name)}, because the honest price depends on year, mileage, condition and where the car has to go. A cheap headline price for a car that does not exist helps nobody. Tell us the year range, fuel type, budget and destination port, and we check what is actually available in China right now.</p>
+<h2>We find it, then inspect it</h2>
+<p>${esc(m.check)} Every candidate that looks serious gets inspected in person before it is offered to you. You receive a written condition report with photos and video, fault list included, and a quote for that specific car plus shipping to your port, quoted per route.</p>
+<p>If the inspection says the car is not worth shipping, we tell you and keep looking. That is the whole point of working this way: you are buying the report first and the car second.</p>
+<h2>Export and shipping</h2>
+<p>Once you confirm a car, export paperwork and shipping are arranged through licensed export partners, by RoRo or container depending on route. We prepare the car, deliver it to port and send loading photos. Import rules, duties and taxes at destination differ by country, so check your local rules or ask your clearing agent before ordering.</p>
+<h2>Where buyers ask us to ship</h2>
+<div class="topic-grid">${COUNTRIES.map(c=>`<a href="/import/${c.slug}">China to ${esc(c.name)}<small>Delivery to ${esc(c.port)}</small></a>`).join('')}</div>
+${callBar()}`;
+  return layout({ title:`Used ${m.name} from China — Price on Request | SuzhouTrade`,
+    description:`Looking for a used ${m.name} from China. Tell us year, budget and destination port; we find it, inspect it in person and send a written report with photos and video before you pay.`,
+    canonicalPath:`/model/${m.slug}`, body,
+    schemas:[orgSchema(), breadcrumbSchema([{name:'Home',path:'/'},{name:m.name,path:`/model/${m.slug}`}])] });
+}
+
 const STATIC_PAGES = [
   { path: '/', pri: '1.0', freq: 'weekly' },
   { path: '/how-it-works', pri: '0.9', freq: 'monthly' },
@@ -751,6 +834,8 @@ const STATIC_PAGES = [
   { path: '/faq', pri: '0.8', freq: 'monthly' },
   { path: '/articles', pri: '0.8', freq: 'weekly' },
   { path: '/privacy', pri: '0.3', freq: 'yearly' },
+  ...COUNTRIES.map((c) => ({ path: `/import/${c.slug}`, pri: '0.9', freq: 'monthly' })),
+  ...MODELS.map((m) => ({ path: `/model/${m.slug}`, pri: '0.9', freq: 'monthly' })),
 ];
 
 function sitemapXml(articles) {
@@ -798,10 +883,10 @@ function llmsTxt(articles) {
 > ${SITE.description}
 
 ## About
-- Business: used cars sourced in Suzhou, China, inspected before export for overseas buyers
+- Business: buy used cars from China to order; buyer asks first, we then source the car in China and inspect it before export
 - Selling point: we inspect every car ourselves and send a written condition report with photos and video before payment
 - Export paperwork and shipping: arranged through licensed export partners
-- Markets: Central Asia, Middle East, Africa, other routes on request
+- Markets: Nigeria, Kenya, Ghana, UAE (Dubai), Central Asia, other routes on request
 - Contact: WhatsApp ${SITE.whatsapp} (${SITE.whatsappLink})
 - No fixed stock list or published prices: cars are sourced to order and quoted per vehicle
 
@@ -813,6 +898,8 @@ function llmsTxt(articles) {
 - FAQ: ${SITE.origin}/faq
 - Guides: ${SITE.origin}/articles
 ${TOPICS.map((t) => `- ${t.name}: ${SITE.origin}/topic/${t.slug}`).join('\n')}
+${COUNTRIES.map((c) => `- Import used cars from China to ${c.name}: ${SITE.origin}/import/${c.slug}`).join('\n')}
+${MODELS.map((m) => `- Used ${m.name} from China, price on request: ${SITE.origin}/model/${m.slug}`).join('\n')}
 
 ## Latest guides
 ${articles.slice(0, 10).map((a) => `- [${a.title}](${SITE.origin}/article/${a.id})`).join('\n')}
@@ -877,6 +964,10 @@ export default {
     if (path === '/how-it-works') return html(howItWorksPage());
     if (path === '/faq') return html(faqPage());
     if (path === '/privacy') return html(privacyPage());
+    const countryMatch = path.match(/^\/import\/([a-z-]+)$/);
+    if (countryMatch) { const c = COUNTRIES.find((x) => x.slug === countryMatch[1]); if (c) return html(countryPage(c)); }
+    const modelMatch = path.match(/^\/model\/([a-z0-9-]+)$/);
+    if (modelMatch) { const m = MODELS.find((x) => x.slug === modelMatch[1]); if (m) return html(modelPage(m)); }
 
     let articles;
     try {
