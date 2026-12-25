@@ -34,7 +34,7 @@ footer{background:#182c54;color:#c9d4ea;margin-top:26px;padding:22px 0;font-size
 <option value="fuqi">夫妻更名</option><option value="jicheng">继承过户</option>
 <option value="xinche">新车上牌</option></select></label>
 <button id="gen" style="font-size:17px;padding:8px 18px;background:#d96c00;color:#fff;border:0;border-radius:6px">生成清单</button></p>
-<div class="check"><ul id="out"></ul></div>
+<div class="check" id="outbox"><p id="hint" style="color:#666;margin:4px 0">选好情况，点“生成清单”，材料清单会出现在这里。</p><ul id="out"></ul></div>
 <p><button id="copy" style="font-size:16px;padding:8px 16px">复制清单</button> <span id="msg"></span></p>
 <p>清单只是参考。登记证书有抵押、违章没清、车架号对不上，带齐材料也办不了，交钱之前先核对这几样。拿不准打 <a href="tel:13812677766">13812677766</a> 问清再跑。</p>
 <h2>相关栏目</h2><p><a href="/guohu/">二手车过户</a> · <a href="/tidang/">车辆提档</a> · <a href="/shangpai/">新车上牌</a> · <a href="/biangeng/">车辆变更</a></p>
@@ -45,10 +45,11 @@ tidang:["机动车登记证书原件","行驶证原件","买卖双方身份证�
 fuqi:["机动车登记证书原件","行驶证原件","夫妻双方身份证原件","结婚证原件","车辆到场查验（按办理点要求）","违章提前处理完"],
 jicheng:["机动车登记证书原件","行驶证原件","继承人身份证原件","死亡证明","继承公证或法院文书（按办理点要求）","交强险保单","违章提前处理完"],
 xinche:["购车发票","车辆合格证","车主身份证原件","交强险保单","购置税完税证明","车辆到场查验","提前想好选号方式（自编或随机）"]};
-function gen(){var k=document.getElementById("kind").value;document.getElementById("out").innerHTML=L[k].map(function(x){return "<li>"+x+"</li>"}).join("");}
-document.getElementById("gen").onclick=gen;document.getElementById("kind").onchange=gen;gen();
-document.getElementById("copy").onclick=function(){var t=Array.from(document.querySelectorAll("#out li")).map(function(e){return e.textContent}).join("
-");if(navigator.clipboard){navigator.clipboard.writeText(t);document.getElementById("msg").textContent="已复制";}};
+var generated=false;
+function gen(){var k=document.getElementById("kind").value;var name=document.getElementById("kind").selectedOptions[0].textContent;document.getElementById("hint").textContent=name+"需要带这些材料：";document.getElementById("out").innerHTML=L[k].map(function(x){return "<li>"+x+"</li>"}).join("");generated=true;var b=document.getElementById("gen");b.textContent="已生成 ✓";setTimeout(function(){b.textContent="重新生成";},1500);document.getElementById("outbox").scrollIntoView({behavior:"smooth",block:"center"});}
+document.getElementById("gen").onclick=gen;
+document.getElementById("kind").onchange=function(){if(generated){gen();}else{document.getElementById("hint").textContent="已选好，点“生成清单”查看材料。";}};
+document.getElementById("copy").onclick=function(){if(!generated){document.getElementById("msg").textContent="先点生成清单";return;}var t=Array.from(document.querySelectorAll("#out li")).map(function(e){return e.textContent}).join(String.fromCharCode(10));var done=function(){document.getElementById("msg").textContent="已复制 ✓";setTimeout(function(){document.getElementById("msg").textContent="";},2000);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){document.getElementById("msg").textContent="复制失败，长按清单手动复制";});}else{document.getElementById("msg").textContent="复制失败，长按清单手动复制";}};
 </script></main>
 <footer><div class="wrap"><p>苏州二手车 · 过户 / 提档 / 新车上牌 / 车辆变更咨询：<a href="tel:13812677766">13812677766</a></p>
 <p>相关站点：<a href="https://www.suzhouyanche.cn/">苏州验车网</a> · <a href="https://suzhouhuishou.com.cn/">苏州回收网</a></p>
