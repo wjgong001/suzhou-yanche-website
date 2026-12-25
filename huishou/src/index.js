@@ -637,7 +637,7 @@ function gujiaPage() {
 <label for="f-mileage">公里数</label>
 <input id="f-mileage" name="mileage" type="text" maxlength="20" placeholder="如：12万公里" autocomplete="off">
 <label for="f-phone">电话（必填，当天回电报价）</label>
-<input id="f-phone" name="phone" type="tel" required maxlength="11" placeholder="手机号" autocomplete="tel">
+<input id="f-phone" name="phone" type="tel" required maxlength="20" placeholder="手机号或座机，如 138 1234 5678 / 0512-12345678" autocomplete="tel">
 <input class="hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
 <button type="submit">提交，等回电报价</button>
 <p id="form-msg" role="status"></p>
@@ -657,7 +657,7 @@ document.getElementById('gujia-form').addEventListener('submit', function (e) {
     phone: document.getElementById('f-phone').value.trim(),
     website: document.querySelector('input[name=website]').value
   };
-  if (!/^1[3-9]\d{9}$/.test(data.phone)) { msg.textContent = '电话号码好像不对，检查一下再提交，或直接拨 ${SITE.phone}。'; return; }
+  var digits=data.phone.replace(/[^0-9]/g,''); if (digits.length<7||digits.length>15) { msg.textContent='电话号码好像不对，手机号或座机都可以，如 13812345678 或 0512-12345678，检查一下再提交，或直接拨 ${SITE.phone}。'; return; } data.phone=digits;
   msg.textContent = '正在提交…';
   fetch('/api/gujia', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
     .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
@@ -733,7 +733,7 @@ async function handleGujiaPost(request, env) {
   const mileage = String(data.mileage || '').trim().slice(0, 20);
   const phone = String(data.phone || '').trim();
   if (!car) return jsonResp({ ok: false, error: '请填一下车型' }, 400);
-  if (!/^1[3-9]\d{9}$/.test(phone)) return jsonResp({ ok: false, error: '电话号码格式不对' }, 400);
+  const digits=phone.replace(/[^0-9]/g,''); if (digits.length<7||digits.length>15) return jsonResp({ ok:false, error:'电话号码格式不对，手机号或座机都可以，如13812345678或0512-12345678' },400);
   try {
     // 简单频率限制：同 IP 每小时最多 5 次（KV 计数，TTL 1 小时）
     const ip = request.headers.get('cf-connecting-ip') || 'unknown';
@@ -747,7 +747,7 @@ async function handleGujiaPost(request, env) {
       car,
       year,
       mileage,
-      phone,
+      phone: digits,
       time: new Date(ts).toISOString(),
       ua: request.headers.get('user-agent') || '',
     };
