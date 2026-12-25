@@ -11,3 +11,8 @@ compatibility_date = "2026-12-01"
 # cms 子域名作第二候选（临时域名阶段可用）。
 [vars]
 API_URL = "https://huishou-cms.xiyinli001.workers.dev/api/public/articles,https://cms.suzhouhuishou.com.cn/api/public/articles"
+
+# 估价留资存储（/tool/gujia 表单）。不写 id，由 wrangler/Workers Builds 自动 provision；
+# 若绑定未生效，表单接口返回 503 并提示直接拨电话，不影响其他页面。
+[[kv_namespaces]]
+binding = "HUISHOU_LEADS"

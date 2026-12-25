@@ -17,6 +17,9 @@ const SITE = {
 // 不会触发 huishou-cms 的路由，必须走 workers.dev 地址（验车网 2026-12-12 实测教训）。
 // 注意：huishou-cms 的 workers.dev 子域名部署前需在仪表盘启用，否则第一候选 1042、
 // 回退到 cms 子域名在正式域名下也会失败，站点会出 503 兜底页。
+// 估价留资读取接口密钥的 SHA-256 哈希（密钥本体只存本地文件，不进仓库；仓库为公开）
+const LEADS_KEY_SHA256 = '4fb7f049da7c30449b966e49c9eee1ee187face495bc19158d416533a4f290ba';
+
 const DEFAULT_API_URLS = [
   'https://huishou-cms.xiyinli001.workers.dev/api/public/articles',
   'https://cms.suzhouhuishou.com.cn/api/public/articles',
@@ -410,6 +413,21 @@ footer.site .ftel{color:#ffb25e;font-weight:700;font-size:17px}
 footer.site p{margin:5px 0}
 footer.site .flinks{margin-top:14px;padding-top:14px;border-top:1px solid #2a3c5f}
 footer.site .flinks a{margin-right:18px}
+
+/* 估价表单 */
+.gujia-form{max-width:560px;margin:18px 0 6px}
+.gujia-form label{display:block;margin:16px 0 6px;font-weight:600;color:var(--blue-dark)}
+.gujia-form input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:6px;font-size:16px;background:var(--white);color:var(--ink)}
+.gujia-form input:focus{outline:2px solid var(--blue);border-color:var(--blue)}
+.gujia-form button{margin-top:20px;width:100%;padding:14px;border:0;border-radius:6px;background:var(--orange);color:#fff;font-size:17px;font-weight:700;cursor:pointer}
+.gujia-form button:hover{background:var(--orange-dark)}
+.gujia-form .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+#form-msg{margin:14px 0 0;font-size:16px;font-weight:600;color:var(--blue-dark)}
+.form-note{font-size:14px;color:var(--gray)}
+.fixed-call{position:fixed;left:0;right:0;bottom:0;background:var(--orange);color:#fff;text-align:center;padding:13px 16px;font-size:18px;font-weight:700;z-index:50;box-shadow:0 -2px 10px rgba(0,0,0,.15)}
+.fixed-call a{color:#fff;letter-spacing:.5px}
+.fixed-call small{display:block;font-size:12px;font-weight:400;opacity:.92}
+.call-spacer{height:72px}
 `;
 
 function layout({ title, description, canonicalPath, body, schemas = [], current = '' }) {
@@ -441,7 +459,7 @@ ${ld}
 <div class="head-tel"><a class="num" href="tel:${SITE.phone}">${SITE.phone}</a><span class="sub">电话/微信同号 · 每天 ${SITE.hours}</span></div>
 </div></header>
 <nav class="main" aria-label="主导航"><div class="wrap">
-${navLink('/', '首页')}${navLink('/articles', '回收文章')}${TOPICS.map((t) => navLink('/topic/' + t.slug, t.name)).join('')}
+${navLink('/', '首页')}${navLink('/articles', '回收文章')}${TOPICS.map((t) => navLink('/topic/' + t.slug, t.name)).join('')}${navLink('/tool/gujia', '旧车估价')}
 </div></nav>
 <main><div class="wrap"><div class="sheet">
 ${body}
@@ -451,7 +469,7 @@ ${body}
 <p>苏州本地车辆回收：二手车回收、报废车回收、三元催化回收。</p>
 <p>咨询电话/微信：<a class="ftel" href="tel:${SITE.phone}">${SITE.phone}</a>（每天 ${SITE.hours}）</p>
 <p>服务区域：苏州大市都能办，主要服务苏州市区 · 先估价、确认后再办，价格以实车估价为准。</p>
-<p class="flinks"><a href="/">首页</a><a href="/articles">全部回收文章</a>${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}</a>`).join('')}<a href="/sitemap.xml">网站地图</a></p>
+<p class="flinks"><a href="/">首页</a><a href="/articles">全部回收文章</a>${TOPICS.map((t) => `<a href="/topic/${t.slug}">${t.name}</a>`).join('')}<a href="/tool/gujia">旧车估价</a><a href="/sitemap.xml">网站地图</a></p>
 </div></footer>
 </body>
 </html>`;
@@ -480,7 +498,7 @@ function homePage(articles) {
 <section class="hero">
 <h1>${SITE.name}｜苏州二手车回收、报废车回收、三元催化回收</h1>
 <p class="lede">${SITE.description}</p>
-<div class="hero-btns"><a class="btn btn-call" href="tel:${SITE.phone}">电话估价 ${SITE.phone}</a><a class="btn btn-ghost" href="/articles">看回收文章</a></div>
+<div class="hero-btns"><a class="btn btn-call" href="tel:${SITE.phone}">电话估价 ${SITE.phone}</a><a class="btn btn-ghost" href="/tool/gujia">在线留电话估价</a><a class="btn btn-ghost" href="/articles">看回收文章</a></div>
 <div class="hero-points"><span><b>先估价</b>，确认后再办</span><span>价格以<b>实车估价</b>为准</span><span>苏州大市都能办，<b>主要服务苏州市区</b></span></div>
 </section>
 <h2>回收业务</h2>
@@ -605,6 +623,170 @@ ${articleListItems(related)}
   });
 }
 
+function gujiaPage() {
+  const body = `
+<nav class="crumbs"><a href="/">首页</a> / 旧车估价</nav>
+<h1>苏州旧车回收估价</h1>
+<p class="lede">旧车想出手，先留个电话：写清车型、年份和公里数，我们当天回电报价。先估价、确认后再办，不承诺具体金额，以实车估价为准。苏州大市都能办，主要服务苏州市区。</p>
+<p>不想留电话？直接打 <a href="tel:${SITE.phone}"><b>${SITE.phone}</b></a>（电话/微信同号，每天 ${SITE.hours}），手机点号码就能拨。</p>
+<form class="gujia-form" id="gujia-form" method="post" action="/api/gujia">
+<label for="f-car">车型</label>
+<input id="f-car" name="car" type="text" required maxlength="60" placeholder="如：大众朗逸 1.6 自动" autocomplete="off">
+<label for="f-year">年份</label>
+<input id="f-year" name="year" type="text" inputmode="numeric" maxlength="10" placeholder="如：2016" autocomplete="off">
+<label for="f-mileage">公里数</label>
+<input id="f-mileage" name="mileage" type="text" maxlength="20" placeholder="如：12万公里" autocomplete="off">
+<label for="f-phone">电话（必填，当天回电报价）</label>
+<input id="f-phone" name="phone" type="tel" required maxlength="11" placeholder="手机号" autocomplete="tel">
+<input class="hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+<button type="submit">提交，等回电报价</button>
+<p id="form-msg" role="status"></p>
+<p class="form-note">电话只用来回电报价。着急的话不用等表单，直接拨 <a href="tel:${SITE.phone}">${SITE.phone}</a>。</p>
+</form>
+${callBar()}
+<div class="call-spacer"></div>
+<div class="fixed-call"><a href="tel:${SITE.phone}">点击拨号 ${SITE.phone}</a><small>电话/微信同号 · 每天 ${SITE.hours} · 不想留电话直接打</small></div>
+<script>
+document.getElementById('gujia-form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var msg = document.getElementById('form-msg');
+  var data = {
+    car: document.getElementById('f-car').value.trim(),
+    year: document.getElementById('f-year').value.trim(),
+    mileage: document.getElementById('f-mileage').value.trim(),
+    phone: document.getElementById('f-phone').value.trim(),
+    website: document.querySelector('input[name=website]').value
+  };
+  if (!/^1[3-9]\d{9}$/.test(data.phone)) { msg.textContent = '电话号码好像不对，检查一下再提交，或直接拨 ${SITE.phone}。'; return; }
+  msg.textContent = '正在提交…';
+  fetch('/api/gujia', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
+    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (res) {
+      if (res.ok && res.j.ok) { msg.textContent = '已收到，今天回电报价。着急的话直接拨 ${SITE.phone}。'; }
+      else { msg.textContent = (res.j && res.j.error ? res.j.error : '提交没成功') + '，直接拨 ${SITE.phone} 也一样。'; }
+    })
+    .catch(function () { msg.textContent = '提交没成功，直接拨 ${SITE.phone} 也一样。'; });
+});
+</script>`;
+  return layout({
+    title: `苏州旧车回收估价｜留电话当天回电｜${SITE.name}`,
+    description: `苏州旧车回收估价：留下车型、年份、公里数和电话，当天回电报价；不想留电话直接拨 ${SITE.phone}。先估价、确认后再办，以实车估价为准。`,
+    canonicalPath: '/tool/gujia',
+    body,
+    current: '/tool/gujia',
+    schemas: [
+      localBusinessSchema(),
+      breadcrumbSchema([
+        { name: '首页', path: '/' },
+        { name: '苏州旧车回收估价', path: '/tool/gujia' },
+      ]),
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Service',
+        name: '苏州旧车回收估价',
+        serviceType: '二手车回收估价',
+        url: SITE.origin + '/tool/gujia',
+        telephone: SITE.phone,
+        areaServed: { '@type': 'City', name: '苏州' },
+        provider: { '@type': 'LocalBusiness', name: SITE.name, telephone: SITE.phone, url: SITE.origin + '/' },
+      },
+    ],
+  });
+}
+
+function jsonResp(obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function leadsKeyOk(url) {
+  const key = url.searchParams.get('key') || '';
+  if (!key) return false;
+  return (await sha256Hex(key)) === LEADS_KEY_SHA256;
+}
+
+async function handleGujiaPost(request, env) {
+  const kv = env && env.HUISHOU_LEADS;
+  if (!kv) return jsonResp({ ok: false, error: '表单暂时不可用，请直接打电话 ' + SITE.phone }, 503);
+  let data = {};
+  try {
+    const ct = request.headers.get('content-type') || '';
+    if (ct.includes('application/json')) data = await request.json();
+    else {
+      const form = await request.formData();
+      data = Object.fromEntries(form.entries());
+    }
+  } catch (e) {
+    return jsonResp({ ok: false, error: '提交内容读不懂' }, 400);
+  }
+  // 蜜罐：正常用户看不到这个字段，填了就是机器人，假装成功不存
+  if (String(data.website || '').trim()) return jsonResp({ ok: true, message: '已收到，今天回电报价' });
+  const car = String(data.car || '').trim().slice(0, 60);
+  const year = String(data.year || '').trim().slice(0, 10);
+  const mileage = String(data.mileage || '').trim().slice(0, 20);
+  const phone = String(data.phone || '').trim();
+  if (!car) return jsonResp({ ok: false, error: '请填一下车型' }, 400);
+  if (!/^1[3-9]\d{9}$/.test(phone)) return jsonResp({ ok: false, error: '电话号码格式不对' }, 400);
+  try {
+    // 简单频率限制：同 IP 每小时最多 5 次（KV 计数，TTL 1 小时）
+    const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+    const rlKey = 'rl:' + ip + ':' + new Date().toISOString().slice(0, 13);
+    const count = parseInt((await kv.get(rlKey)) || '0', 10) || 0;
+    if (count >= 5) return jsonResp({ ok: false, error: '提交太频繁了，请直接打电话 ' + SITE.phone }, 429);
+    await kv.put(rlKey, String(count + 1), { expirationTtl: 3600 });
+    const ts = Date.now();
+    const key = 'lead:' + ts + ':' + crypto.randomUUID().slice(0, 8);
+    const lead = {
+      car,
+      year,
+      mileage,
+      phone,
+      time: new Date(ts).toISOString(),
+      ua: request.headers.get('user-agent') || '',
+    };
+    await kv.put(key, JSON.stringify(lead));
+    return jsonResp({ ok: true, message: '已收到，今天回电报价', key });
+  } catch (e) {
+    return jsonResp({ ok: false, error: '表单暂时不可用，请直接打电话 ' + SITE.phone }, 503);
+  }
+}
+
+async function handleGujiaList(request, url, env) {
+  if (!(await leadsKeyOk(url))) return jsonResp({ ok: false, error: 'forbidden' }, 403);
+  const kv = env && env.HUISHOU_LEADS;
+  if (!kv) return jsonResp({ ok: false, error: 'KV 未绑定' }, 503);
+  try {
+    if (request.method === 'DELETE') {
+      const del = url.searchParams.get('del') || '';
+      if (!del.startsWith('lead:')) return jsonResp({ ok: false, error: 'del 参数不对' }, 400);
+      await kv.delete(del);
+      return jsonResp({ ok: true, deleted: del });
+    }
+    const listed = await kv.list({ prefix: 'lead:', limit: 1000 });
+    const keys = listed.keys.map((k) => k.name).sort().reverse().slice(0, 50);
+    const leads = [];
+    for (const key of keys) {
+      const raw = await kv.get(key);
+      if (!raw) continue;
+      try {
+        leads.push({ key, ...JSON.parse(raw) });
+      } catch (e) {
+        leads.push({ key, raw });
+      }
+    }
+    return jsonResp({ ok: true, count: leads.length, leads });
+  } catch (e) {
+    return jsonResp({ ok: false, error: '读取失败' }, 503);
+  }
+}
+
 function notFoundPage(articles) {
   const body = `
 <h1>页面不存在</h1>
@@ -619,6 +801,7 @@ function sitemapXml(articles) {
   const urls = [
     { loc: '/', lastmod: dateOf(articles[0] || {}), freq: 'daily', pri: '1.0' },
     { loc: '/articles', lastmod: dateOf(articles[0] || {}), freq: 'daily', pri: '0.9' },
+    { loc: '/tool/gujia', lastmod: dateOf(articles[0] || {}), freq: 'weekly', pri: '0.9' },
     ...TOPICS.map((t) => ({ loc: `/topic/${t.slug}`, lastmod: dateOf(topicArticles(articles, t)[0] || articles[0] || {}), freq: 'weekly', pri: '0.8' })),
     ...articles.map((a) => ({ loc: `/article/${a.id}`, lastmod: dateOf(a), freq: 'monthly', pri: '0.7' })),
   ];
@@ -669,6 +852,7 @@ function llmsTxt(articles) {
 ## 重要页面
 - 首页：${SITE.origin}/
 - 全部文章：${SITE.origin}/articles
+- 旧车回收估价（留电话，当天回电报价；也可直接拨 ${SITE.phone}）：${SITE.origin}/tool/gujia
 ${TOPICS.map((t) => `- ${t.name}：${SITE.origin}/topic/${t.slug}`).join('\n')}
 
 ## 最新文章
@@ -739,6 +923,12 @@ export default {
     }
 
     if (path === '/robots.txt') return text(robotsTxt());
+
+    // 旧车估价表单页与留资接口（不依赖文章数据，放在 loadArticles 之前）
+    if (path === '/tool/gujia' && request.method === 'GET') return html(gujiaPage());
+    if (path === '/api/gujia' && request.method === 'POST') return handleGujiaPost(request, env);
+    if (path === '/api/gujia/list' && (request.method === 'GET' || request.method === 'DELETE'))
+      return handleGujiaList(request, url, env);
 
     let articles;
     try {
