@@ -500,7 +500,7 @@ ${ld}
 <div class="head-tel"><a class="num" href="tel:${SITE.phone}">${SITE.phone}</a><span class="sub">电话/微信同号 · 咨询每天 ${SITE.consultHours}</span></div>
 </div></header>
 <nav class="main" aria-label="主导航"><div class="wrap">
-${navLink('/', '首页')}${navLink('/articles', '年检文章')}${TOPICS.map((t) => navLink('/topic/' + t.slug, t.name)).join('')}
+${navLink('/', '首页')}${navLink('/articles', '年检文章')}${navLink('/tool/nianjian-jisuan', '年检计算器')}${TOPICS.map((t) => navLink('/topic/' + t.slug, t.name)).join('')}
 </div></nav>
 <main><div class="wrap"><div class="sheet">
 ${body}
@@ -543,7 +543,7 @@ function homePage(articles) {
 <section class="hero">
 <h1>${SITE.name}｜苏州车辆年检费用、流程、材料与检测站指南</h1>
 <p class="lede">${SITE.description}</p>
-<div class="hero-btns"><a class="btn btn-call" href="tel:${SITE.phone}">电话咨询 ${SITE.phone}</a><a class="btn btn-ghost" href="/articles">看年检文章</a></div>
+<div class="hero-btns"><a class="btn btn-call" href="tel:${SITE.phone}">电话咨询 ${SITE.phone}</a><a class="btn btn-ghost" href="/tool/nianjian-jisuan">年检到期计算器</a><a class="btn btn-ghost" href="/articles">看年检文章</a></div>
 <div class="hero-points"><span>材料：<b>行驶证必带</b>，交强险网上能查到即可</span><span>小车检测费<b>200–350元</b>，复检免费</span><span>苏州大市都能办，<b>主要服务苏州市区</b></span></div>
 </section>
 <h2>能办的业务</h2>
@@ -719,11 +719,123 @@ ${articleListItems(articles.slice(0, 5))}
   });
 }
 
+function calculatorPage() {
+  const faqs = [
+    ['小车几年上线检测一次？', '非营运小车6年内免上线检测，第2年、第4年在交管12123申领检验合格标志；第6年、第8年、第10年上线检测；超过10年后每年上线检测一次。具体以交管12123显示为准。'],
+    ['货车年检多久一次？', '货车一般每年上线检测一次，按注册登记月份推算到期年月，具体以交管12123显示为准。'],
+    ['年检要带什么材料？', '行驶证必带，交强险基本电子化、网上能查到即可。办理前先把违章处理好，违章未处理会影响年检办理。'],
+  ];
+  const body = `
+<nav class="crumbs"><a href="/">首页</a> / 年检到期计算器</nav>
+<h1>苏州车辆年检到期计算器</h1>
+<p class="lede">输入上牌年月和车辆类型，估算下一次年检到期年月、要不要上线检测。结果按注册登记月份和现行年检周期推算，只是估算，最终以交管12123显示为准。</p>
+<div style="border:1px solid var(--line);border-radius:8px;padding:20px;background:var(--blue-soft)">
+<p style="margin-top:0"><label for="regMonth"><b>上牌年月</b></label><br>
+<input id="regMonth" type="month" style="font-size:17px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;width:100%;max-width:320px;background:#fff"></p>
+<p><label for="vehType"><b>车辆类型</b></label><br>
+<select id="vehType" style="font-size:17px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;width:100%;max-width:320px;background:#fff">
+<option value="car">小车（非营运）</option>
+<option value="truck">货车</option>
+</select></p>
+<p style="margin-bottom:0"><button id="calcBtn" type="button" class="btn btn-call" style="border:0;cursor:pointer">计算下次年检时间</button></p>
+<div id="calcResult" aria-live="polite" style="margin-top:16px"></div>
+</div>
+<h2>车辆年检到期计算规则</h2>
+<p>非营运小车：6年内免上线检测，第2年、第4年在交管12123申领检验合格标志，不用把车开去上线；第6年、第8年、第10年上线检测，也就是6到10年每2年上线一次；超过10年后每年上线检测一次。</p>
+<p>货车：一般每年上线检测一次。营运车、特种车等车辆的检验周期可能不同，本工具只按上面两种常见情况估算，具体以交管12123显示为准。</p>
+<p>计算方法：以行驶证上的注册登记月份作为年检月，按车龄对应的节点往后推，找出还没到的下一个节点。已经办过当期年检的，下一个节点就是再往后一期，拿不准可以打电话确认。</p>
+<h2>年检材料和注意事项</h2>
+<p>材料：行驶证必带；交强险基本电子化，网上能查到即可。办理前先把违章处理好，违章未处理会影响年检办理。别卡到期最后一天，万一有小问题还有时间处理。</p>
+<h2>常见问题</h2>
+${faqs.map((f) => `<p><b>问：${f[0]}</b></p><p>答：${f[1]}</p>`).join('\n')}
+${callBar()}
+<script>
+(function () {
+  var btn = document.getElementById('calcBtn');
+  var out = document.getElementById('calcResult');
+  function fmt(y, m) { return y + '年' + m + '月'; }
+  btn.addEventListener('click', function () {
+    var v = document.getElementById('regMonth').value;
+    var type = document.getElementById('vehType').value;
+    if (!v) { out.innerHTML = '<p><b>先选一下上牌年月</b>（行驶证上的注册登记年月）。</p>'; return; }
+    var parts = v.split('-');
+    var regY = parseInt(parts[0], 10);
+    var regM = parseInt(parts[1], 10);
+    var now = new Date();
+    var nowIdx = now.getFullYear() * 12 + (now.getMonth() + 1);
+    var regIdx = regY * 12 + regM;
+    if (!regY || !regM || regIdx > nowIdx) { out.innerHTML = '<p><b>上牌年月不对</b>，请按行驶证上的注册登记年月重新选。</p>'; return; }
+    var nodes = [];
+    var i;
+    if (type === 'truck') {
+      for (i = 1; i <= 60; i++) nodes.push({ n: i, online: true });
+    } else {
+      nodes.push({ n: 2, online: false });
+      nodes.push({ n: 4, online: false });
+      nodes.push({ n: 6, online: true });
+      nodes.push({ n: 8, online: true });
+      nodes.push({ n: 10, online: true });
+      for (i = 11; i <= 60; i++) nodes.push({ n: i, online: true });
+    }
+    var upcoming = [];
+    for (i = 0; i < nodes.length && upcoming.length < 3; i++) {
+      var dueY = regY + nodes[i].n;
+      if (dueY * 12 + regM >= nowIdx) upcoming.push({ y: dueY, m: regM, n: nodes[i].n, online: nodes[i].online });
+    }
+    var next = upcoming[0];
+    var ageMonths = nowIdx - regIdx;
+    var ageText = Math.floor(ageMonths / 12) + '年' + (ageMonths % 12) + '个月';
+    var way = next.online ? '需要上线检测' : '免上线检测，在交管12123申领检验合格标志';
+    var list = upcoming.map(function (u) {
+      return '<li>' + fmt(u.y, u.m) + '（车龄' + u.n + '年）：' + (u.online ? '上线检测' : '免上线，交管12123申领检验合格标志') + '</li>';
+    }).join('');
+    out.innerHTML =
+      '<p style="font-size:19px;margin:0 0 8px">下次办理：<b>' + fmt(next.y, next.m) + '</b>，' + way + '。</p>' +
+      '<p style="margin:0 0 8px">当前车龄约' + ageText + '。材料：行驶证必带，交强险电子保单网上能查到即可；违章先处理好再办。</p>' +
+      '<p style="margin:0 0 4px"><b>后面几个节点（估算）：</b></p><ul style="margin:0 0 8px;padding-left:22px">' + list + '</ul>' +
+      '<p style="margin:0">以上按注册月份和现行周期估算，最终以交管12123显示为准。拿不准或想代办，直接打电话：<a href="tel:${SITE.phone}" style="font-weight:700;color:var(--orange-dark)">${SITE.phone}</a>（电话/微信同号，咨询每天 ${SITE.consultHours}）。</p>';
+  });
+})();
+</script>`;
+  return layout({
+    title: '苏州车辆年检到期计算器_车辆年检到期计算｜' + SITE.name,
+    description: '苏州车辆年检到期计算器：输入上牌年月，估算下次年检到期年月和是否上线。非营运小车6年内免上线、第2和第4年交管12123申领检验合格标志，第6、8、10年上线，10年后每年上线；货车每年上线。以交管12123显示为准。电话 ' + SITE.phone + '。',
+    canonicalPath: '/tool/nianjian-jisuan',
+    body,
+    current: '/tool/nianjian-jisuan',
+    schemas: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'WebApplication',
+        name: '苏州车辆年检到期计算器',
+        url: SITE.origin + '/tool/nianjian-jisuan',
+        applicationCategory: 'UtilitiesApplication',
+        operatingSystem: 'Web',
+        description: '输入上牌年月和车辆类型，估算下一次车辆年检到期年月、是否需要上线检测。',
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: faqs.map((f) => ({
+          '@type': 'Question',
+          name: f[0],
+          acceptedAnswer: { '@type': 'Answer', text: f[1] },
+        })),
+      },
+      breadcrumbSchema([
+        { name: '首页', path: '/' },
+        { name: '年检到期计算器', path: '/tool/nianjian-jisuan' },
+      ]),
+    ],
+  });
+}
+
 function sitemapXml(articles) {
   const urls = [
     { loc: '/', lastmod: dateOf(articles[0] || {}), freq: 'daily', pri: '1.0' },
     { loc: '/articles', lastmod: dateOf(articles[0] || {}), freq: 'daily', pri: '0.9' },
     { loc: '/about', lastmod: dateOf(articles[0] || {}), freq: 'weekly', pri: '0.9' },
+    { loc: '/tool/nianjian-jisuan', lastmod: dateOf(articles[0] || {}), freq: 'monthly', pri: '0.9' },
     ...TOPICS.map((t) => ({ loc: `/topic/${t.slug}`, lastmod: dateOf(topicArticles(articles, t)[0] || articles[0] || {}), freq: 'weekly', pri: '0.8' })),
     ...articles.map((a) => ({ loc: `/article/${a.id}`, lastmod: dateOf(a), freq: 'monthly', pri: '0.7' })),
   ];
@@ -776,6 +888,7 @@ function llmsTxt(articles) {
 ## 重要页面
 - 首页：${SITE.origin}/
 - 全部文章：${SITE.origin}/articles
+- 年检到期计算器（输入上牌年月估算下次年检到期年月、是否上线）：${SITE.origin}/tool/nianjian-jisuan
 ${TOPICS.map((t) => `- ${t.name}：${SITE.origin}/topic/${t.slug}`).join('\n')}
 
 ## 最新文章
@@ -848,6 +961,7 @@ export default {
     }
 
     if (path === '/robots.txt') return text(robotsTxt());
+    if (path === '/tool/nianjian-jisuan') return html(calculatorPage());
 
     let articles;
     try {
