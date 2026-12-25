@@ -715,7 +715,7 @@ async function leadsKeyOk(url) {
 // 留资邮件通知：实时发到站主 Gmail。域名未开 Cloudflare 邮件路由，
 // send_email 绑定需目标地址验证且部署有风险，故用 FormSubmit 免费服务；
 // 首次提交会给收件箱发激活邮件，点激活后才开始转发。邮件失败不影响留资。
-async function notifyLeadEmail(lead) {
+async function notifyLeadEmail(lead, env) {
   const subject = '回收网新留资：' + lead.car + ' ' + lead.phone;
   const lines = [
     '车型：' + lead.car,
@@ -725,9 +725,20 @@ async function notifyLeadEmail(lead) {
     '提交时间：' + new Date(lead.time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }),
     '来源：苏州回收网旧车估价表单，请当天回电报价。',
   ];
+  // 优先 Cloudflare send_email 绑定（需先在仪表盘开邮件路由并验证收件地址，
+  // 再在 wrangler.toml 加 [[send_email]] name="SEND_EMAIL" destination_address=该邮箱）
+  if (env && env.SEND_EMAIL) {
+    await env.SEND_EMAIL.send({
+      to: 'xiyinli001@gmail.com',
+      from: { email: 'noreply@suzhouhuishou.com.cn', name: '苏州回收网' },
+      subject,
+      text: lines.join('\n'),
+    });
+    return;
+  }
   const resp = await fetch('https://formsubmit.co/ajax/xiyinli001@gmail.com', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    headers: { 'content-type': 'application/json', accept: 'application/json', referer: 'https://suzhouhuishou.com.cn/tool/gujia' },
     body: JSON.stringify({ _subject: subject, _template: 'table', message: lines.join('\n') }),
   });
   if (!resp.ok) throw new Error('mail http ' + resp.status);
@@ -773,7 +784,7 @@ async function handleGujiaPost(request, env, ctx) {
       ua: request.headers.get('user-agent') || '',
     };
     await kv.put(key, JSON.stringify(lead));
-    const mail = notifyLeadEmail(lead).catch(() => {});
+    const mail = notifyLeadEmail(lead, env).catch(() => {});
     if (ctx && ctx.waitUntil) ctx.waitUntil(mail);
     return jsonResp({ ok: true, message: '已收到，今天回电报价', key });
   } catch (e) {
