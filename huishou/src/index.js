@@ -405,6 +405,7 @@ article p.qa-a{padding-left:17px;border-left:3px solid var(--line)}
 .other-topics{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:var(--gray);font-size:15px}
 .other-topics a{margin-right:4px}
 
+.related-svc{margin-top:34px;padding-top:20px;border-top:1px solid var(--line)}.related-svc h2{margin-top:0}.related-svc .row{display:flex;flex-wrap:wrap;gap:12px}.related-svc a{flex:1;min-width:220px;border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:6px;padding:14px 16px;background:var(--white);color:var(--ink)}.related-svc a b{display:block;color:var(--blue-dark);font-size:17px;margin-bottom:4px}.related-svc a span{color:var(--gray);font-size:14px}
 /* 页脚 */
 footer.site{background:var(--blue-dark);color:#c3cfe2;margin-top:44px;padding:30px 0 36px;font-size:14px;line-height:1.8}
 footer.site .fname{color:#fff;font-size:17px;font-weight:700;margin-bottom:6px}
@@ -463,6 +464,7 @@ ${navLink('/', '首页')}${navLink('/articles', '回收文章')}${TOPICS.map((t)
 </div></nav>
 <main><div class="wrap"><div class="sheet">
 ${body}
+<section class="related-svc"><h2>相关服务</h2><div class="row"><a href="https://suzhouershouche.com/guohu/"><b>买卖二手车过户、提档</b><span>车卖了或买了，名字要改过来，材料和流程去苏州二手车站看。</span></a><a href="https://www.suzhouyanche.cn/"><b>车辆年检、审车</b><span>年检到期、免检领标、上线检测，去苏州验车网看。</span></a></div></section>
 </div></div></main>
 <footer class="site"><div class="wrap">
 <p class="fname">${SITE.name}</p>
