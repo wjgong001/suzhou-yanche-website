@@ -701,7 +701,7 @@ function jsonResp(obj, status = 200) {
   });
 }
 
-// 二手车站卖车回收表单跨站提交到本接口，只放行自家二手车站域名
+// 二手车站二手车回收表单跨站提交到本接口，只放行自家二手车站域名
 const GUJIA_CORS_ORIGINS = ['https://suzhouershouche.com', 'https://www.suzhouershouche.com'];
 function gujiaCorsHeaders(request) {
   const origin = request.headers.get('origin') || '';
@@ -737,21 +737,23 @@ async function leadsKeyOk(url) {
 // 首次提交会给收件箱发激活邮件，点激活后才开始转发。邮件失败不影响留资。
 async function notifyLeadEmail(lead, env) {
   const fromErshouche = lead.source === 'ershouche-maiche';
-  const subject = (fromErshouche ? '二手车站卖车回收新留资：' : '回收网新留资：') + lead.car + ' ' + lead.phone;
+  const senderName = fromErshouche ? '苏州二手车' : '苏州回收网';
+  const subject = (fromErshouche ? '苏州二手车·二手车回收新留资：' : '回收网新留资：') + lead.car + ' ' + lead.phone;
   const lines = [
+    fromErshouche ? '【苏州二手车·二手车回收留资】' : '【苏州回收网·旧车估价留资】',
     '车型：' + lead.car,
     '年份：' + (lead.year || '未填'),
     '公里数：' + (lead.mileage || '未填'),
     '电话：' + lead.phone,
     '提交时间：' + new Date(lead.time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }),
-    '来源：' + (fromErshouche ? '苏州二手车站卖车回收栏目表单' : '苏州回收网旧车估价表单') + '，请当天回电报价。',
+    '来源：' + (fromErshouche ? '苏州二手车站二手车回收栏目表单' : '苏州回收网旧车估价表单') + '，请当天回电报价。',
   ];
   // 优先 Cloudflare send_email 绑定（需先在仪表盘开邮件路由并验证收件地址，
   // 再在 wrangler.toml 加 [[send_email]] name="SEND_EMAIL" destination_address=该邮箱）
   if (env && env.SEND_EMAIL) {
     await env.SEND_EMAIL.send({
       to: 'xiyinli001@gmail.com',
-      from: { email: 'noreply@suzhouhuishou.com.cn', name: '苏州回收网' },
+      from: { email: 'noreply@suzhouhuishou.com.cn', name: senderName },
       subject,
       text: lines.join('\n'),
     });
@@ -760,7 +762,7 @@ async function notifyLeadEmail(lead, env) {
   const resp = await fetch('https://formsubmit.co/ajax/xiyinli001@gmail.com', {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json', referer: 'https://suzhouhuishou.com.cn/tool/gujia' },
-    body: JSON.stringify({ _subject: subject, _template: 'table', message: lines.join('\n') }),
+    body: JSON.stringify({ _subject: subject, _template: 'table', name: senderName, message: lines.join('\n') }),
   });
   if (!resp.ok) throw new Error('mail http ' + resp.status);
 }
