@@ -495,7 +495,7 @@ article p.qa-a{padding-left:17px;border-left:3px solid var(--line)}
 .other-topics a{margin-right:4px}
 
 /* 页脚 */
-.related-svc{margin-top:34px;padding-top:20px;border-top:1px solid var(--line)}.related-svc h2{margin-top:0}.related-svc .row{display:flex;flex-wrap:wrap;gap:12px}.related-svc a{flex:1;min-width:220px;border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:6px;padding:14px 16px;background:var(--white);color:var(--ink)}.related-svc a b{display:block;color:var(--blue-dark);font-size:17px;margin-bottom:4px}.related-svc a span{color:var(--gray);font-size:14px}
+.related-svc{background:#182c54;border:3px solid #f07d00;box-shadow:0 4px 18px rgba(24,44,84,.28);margin-top:38px;padding:22px 20px;border-radius:10px;box-sizing:border-box}.related-svc h2{margin:0 0 14px;border:0;padding:0;color:#fff;font-size:24px;font-weight:800;letter-spacing:1px}.related-svc h2::before{content:"";display:inline-block;width:7px;height:23px;background:#ff8a00;margin-right:11px;vertical-align:-3px;border-radius:2px}.related-svc .row{display:flex;flex-wrap:wrap;gap:14px}.related-svc a{flex:1 1 260px;position:relative;display:block;background:#e86f00;border:2px solid #ffb25e;border-radius:8px;padding:18px 46px 16px 18px;color:#fff;text-decoration:none;min-height:86px;box-sizing:border-box}.related-svc a:hover{background:#f57f0a;border-color:#ffd08a;text-decoration:none}.related-svc a::after{content:"→";position:absolute;right:16px;top:16px;font-size:26px;line-height:1;font-weight:800;color:#fff}.related-svc a b{display:block;color:#fff;font-size:19px;font-weight:800;line-height:1.35;margin-bottom:5px}.related-svc a span{color:#fff;opacity:.94;font-size:14px;line-height:1.55}@media(max-width:640px){.related-svc{padding:18px 14px}.related-svc h2{font-size:22px}.related-svc .row{flex-direction:column}.related-svc a{flex:none;width:100%}}
 footer.site{background:var(--blue-dark);color:#c3cfe2;margin-top:44px;padding:30px 0 36px;font-size:14px;line-height:1.8}
 footer.site .fname{color:#fff;font-size:17px;font-weight:700;margin-bottom:6px}
 footer.site a{color:#e8edf5}
@@ -535,7 +535,7 @@ ${navLink('/', '首页')}${navLink('/articles', '年检文章')}${navLink('/tool
 </div></nav>
 <main><div class="wrap"><div class="sheet">
 ${body}
-<section class="related-svc"><h2>相关服务</h2><div class="row"><a href="https://suzhouhuishou.com.cn/"><b>旧车回收、报废车处理</b><span>车不打算开了，先估个价，报废注销手续去苏州回收网看。</span></a><a href="https://suzhouershouche.com/guohu/"><b>买卖二手车过户、提档</b><span>买车卖车要改名字、迁档案，材料和流程去苏州二手车站看。</span></a></div></section>
+<section class="related-svc related-svc--bright"><h2>相关服务</h2><div class="row"><a href="https://suzhouhuishou.com.cn/"><b>旧车回收、报废车处理</b><span>车不打算开了，先估个价，报废注销手续去苏州回收网看。</span></a><a href="https://suzhouershouche.com/guohu/"><b>买卖二手车过户、提档</b><span>买车卖车要改名字、迁档案，材料和流程去苏州二手车站看。</span></a></div></section>
 </div></div></main>
 <footer class="site"><div class="wrap">
 <p class="fname">${SITE.name}</p>
