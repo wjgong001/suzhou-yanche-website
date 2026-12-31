@@ -701,6 +701,26 @@ function jsonResp(obj, status = 200) {
   });
 }
 
+// 二手车站卖车回收表单跨站提交到本接口，只放行自家二手车站域名
+const GUJIA_CORS_ORIGINS = ['https://suzhouershouche.com', 'https://www.suzhouershouche.com'];
+function gujiaCorsHeaders(request) {
+  const origin = request.headers.get('origin') || '';
+  if (!GUJIA_CORS_ORIGINS.includes(origin)) return {};
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'POST, OPTIONS',
+    'access-control-allow-headers': 'content-type',
+    'access-control-max-age': '86400',
+    vary: 'Origin',
+  };
+}
+function jsonRespCors(request, obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...gujiaCorsHeaders(request) },
+  });
+}
+
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -716,14 +736,15 @@ async function leadsKeyOk(url) {
 // send_email 绑定需目标地址验证且部署有风险，故用 FormSubmit 免费服务；
 // 首次提交会给收件箱发激活邮件，点激活后才开始转发。邮件失败不影响留资。
 async function notifyLeadEmail(lead, env) {
-  const subject = '回收网新留资：' + lead.car + ' ' + lead.phone;
+  const fromErshouche = lead.source === 'ershouche-maiche';
+  const subject = (fromErshouche ? '二手车站卖车回收新留资：' : '回收网新留资：') + lead.car + ' ' + lead.phone;
   const lines = [
     '车型：' + lead.car,
     '年份：' + (lead.year || '未填'),
     '公里数：' + (lead.mileage || '未填'),
     '电话：' + lead.phone,
     '提交时间：' + new Date(lead.time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }),
-    '来源：苏州回收网旧车估价表单，请当天回电报价。',
+    '来源：' + (fromErshouche ? '苏州二手车站卖车回收栏目表单' : '苏州回收网旧车估价表单') + '，请当天回电报价。',
   ];
   // 优先 Cloudflare send_email 绑定（需先在仪表盘开邮件路由并验证收件地址，
   // 再在 wrangler.toml 加 [[send_email]] name="SEND_EMAIL" destination_address=该邮箱）
@@ -746,7 +767,7 @@ async function notifyLeadEmail(lead, env) {
 
 async function handleGujiaPost(request, env, ctx) {
   const kv = env && env.HUISHOU_LEADS;
-  if (!kv) return jsonResp({ ok: false, error: '表单暂时不可用，请直接打电话 ' + SITE.phone }, 503);
+  if (!kv) return jsonRespCors(request, { ok: false, error: '表单暂时不可用，请直接打电话 ' + SITE.phone }, 503);
   let data = {};
   try {
     const ct = request.headers.get('content-type') || '';
@@ -756,22 +777,23 @@ async function handleGujiaPost(request, env, ctx) {
       data = Object.fromEntries(form.entries());
     }
   } catch (e) {
-    return jsonResp({ ok: false, error: '提交内容读不懂' }, 400);
+    return jsonRespCors(request, { ok: false, error: '提交内容读不懂' }, 400);
   }
   // 蜜罐：正常用户看不到这个字段，填了就是机器人，假装成功不存
-  if (String(data.website || '').trim()) return jsonResp({ ok: true, message: '已收到，今天回电报价' });
+  if (String(data.website || '').trim()) return jsonRespCors(request, { ok: true, message: '已收到，今天回电报价' });
   const car = String(data.car || '').trim().slice(0, 60);
   const year = String(data.year || '').trim().slice(0, 10);
   const mileage = String(data.mileage || '').trim().slice(0, 20);
   const phone = String(data.phone || '').trim();
-  if (!car) return jsonResp({ ok: false, error: '请填一下车型' }, 400);
-  const digits=phone.replace(/[^0-9]/g,''); if (digits.length<7||digits.length>15) return jsonResp({ ok:false, error:'电话号码格式不对，手机号或座机都可以，如13812345678或0512-12345678' },400);
+  const source = data.source === 'ershouche-maiche' ? 'ershouche-maiche' : 'huishou-gujia';
+  if (!car) return jsonRespCors(request, { ok: false, error: '请填一下车型' }, 400);
+  const digits=phone.replace(/[^0-9]/g,''); if (digits.length<7||digits.length>15) return jsonRespCors(request, { ok:false, error:'电话号码格式不对，手机号或座机都可以，如13812345678或0512-12345678' },400);
   try {
     // 简单频率限制：同 IP 每小时最多 5 次（KV 计数，TTL 1 小时）
     const ip = request.headers.get('cf-connecting-ip') || 'unknown';
     const rlKey = 'rl:' + ip + ':' + new Date().toISOString().slice(0, 13);
     const count = parseInt((await kv.get(rlKey)) || '0', 10) || 0;
-    if (count >= 5) return jsonResp({ ok: false, error: '提交太频繁了，请直接打电话 ' + SITE.phone }, 429);
+    if (count >= 5) return jsonRespCors(request, { ok: false, error: '提交太频繁了，请直接打电话 ' + SITE.phone }, 429);
     await kv.put(rlKey, String(count + 1), { expirationTtl: 3600 });
     const ts = Date.now();
     const key = 'lead:' + ts + ':' + crypto.randomUUID().slice(0, 8);
@@ -780,15 +802,16 @@ async function handleGujiaPost(request, env, ctx) {
       year,
       mileage,
       phone: digits,
+      source,
       time: new Date(ts).toISOString(),
       ua: request.headers.get('user-agent') || '',
     };
     await kv.put(key, JSON.stringify(lead));
     const mail = notifyLeadEmail(lead, env).then(() => kv.put('maillog:' + ts, 'ok SEND_EMAIL=' + !!(env && env.SEND_EMAIL), { expirationTtl: 86400 })).catch((e) => kv.put('maillog:' + ts, 'err SEND_EMAIL=' + !!(env && env.SEND_EMAIL) + ' ' + String(e && e.message || e), { expirationTtl: 86400 }));
     if (ctx && ctx.waitUntil) ctx.waitUntil(mail);
-    return jsonResp({ ok: true, message: '已收到，今天回电报价', key });
+    return jsonRespCors(request, { ok: true, message: '已收到，今天回电报价', key });
   } catch (e) {
-    return jsonResp({ ok: false, error: '表单暂时不可用，请直接打电话 ' + SITE.phone }, 503);
+    return jsonRespCors(request, { ok: false, error: '表单暂时不可用，请直接打电话 ' + SITE.phone }, 503);
   }
 }
 
@@ -963,6 +986,7 @@ export default {
 
     // 旧车估价表单页与留资接口（不依赖文章数据，放在 loadArticles 之前）
     if (path === '/tool/gujia' && request.method === 'GET') return html(gujiaPage());
+    if (path === '/api/gujia' && request.method === 'OPTIONS') return new Response(null, { status: 204, headers: gujiaCorsHeaders(request) });
     if (path === '/api/gujia' && request.method === 'POST') return handleGujiaPost(request, env, ctx);
     if (path === '/api/gujia/list' && (request.method === 'GET' || request.method === 'DELETE'))
       return handleGujiaList(request, url, env);
