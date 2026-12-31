@@ -22,10 +22,11 @@ h1.t{color:#182c54;font-size:25px;line-height:1.4;margin:4px 0 6px}
 .cols{display:flex;flex-wrap:wrap;gap:10px}.cols a{border:1px solid #d8dee9;border-radius:6px;padding:8px 16px;background:#f8f9fb}
 ul.art{list-style:none;padding:0;margin:0}ul.art li{padding:11px 2px;border-bottom:1px solid #eee}
 ul.art .d{color:#777;font-size:14px;display:block}
+.leadform{background:#f8f9fb;border:1px solid #e3e8f0;border-top:3px solid #d96c00;border-radius:6px;padding:16px 18px;margin:16px 0}.leadform label{display:block;margin:10px 0 4px;font-weight:700;color:#182c54}.leadform input{width:100%;font-size:16px;padding:10px;border:1px solid #c9d4ea;border-radius:6px}.leadform button{margin-top:14px;background:#d96c00;color:#fff;border:0;border-radius:6px;font-size:17px;font-weight:700;padding:11px 22px;width:100%}.leadform .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}.leadform .note{color:#666;font-size:14px}
 .check{background:#f8f9fb;border:1px solid #e3e8f0;border-radius:6px;padding:14px 18px}.check li{margin:4px 0}
 footer{background:#182c54;color:#c9d4ea;margin-top:26px;padding:22px 0;font-size:14px}footer a{color:#fff}
 @media(max-width:640px){.hero{padding:30px 0}.hero h1{font-size:25px}main{padding:18px 14px}.svc{grid-template-columns:1fr}nav{display:none}}</style></head><body>
-<header><div class="wrap"><a class="logo" href="/">苏州<span>二手车</span></a><nav><a href="/jiaoyi/">二手车交易</a><a href="/guohu/">二手车过户</a><a href="/tidang/">车辆提档</a><a href="/shangpai/">新车上牌</a><a href="/biangeng/">车辆变更</a><a href="/about/">关于我们</a></nav></div></header>
+<header><div class="wrap"><a class="logo" href="/">苏州<span>二手车</span></a><nav><a href="/jiaoyi/">二手车交易</a><a href="/guohu/">二手车过户</a><a href="/tidang/">车辆提档</a><a href="/shangpai/">新车上牌</a><a href="/biangeng/">车辆变更</a><a href="/maiche/">卖车回收</a><a href="/about/">关于我们</a></nav></div></header>
 <main><p class="meta"><a href="/">首页</a> / 工具</p>
 <h1 class="t">苏州二手车过户材料清单</h1>
 <p>选你要办的情况，下面直接生成要带的材料清单。材料以车管所、登记服务站公布为准，办之前先电话确认，咨询电话 <a href="tel:13812677766">13812677766</a>，手机点号码就能打。</p>
@@ -51,7 +52,7 @@ document.getElementById("gen").onclick=gen;
 document.getElementById("kind").onchange=function(){if(generated){gen();}else{document.getElementById("hint").textContent="已选好，点“生成清单”查看材料。";}};
 document.getElementById("copy").onclick=function(){if(!generated){document.getElementById("msg").textContent="先点生成清单";return;}var t=Array.from(document.querySelectorAll("#out li")).map(function(e){return e.textContent}).join(String.fromCharCode(10));var done=function(){document.getElementById("msg").textContent="已复制 ✓";setTimeout(function(){document.getElementById("msg").textContent="";},2000);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){document.getElementById("msg").textContent="复制失败，长按清单手动复制";});}else{document.getElementById("msg").textContent="复制失败，长按清单手动复制";}};
 </script></main>
-<footer><div class="wrap"><p>苏州二手车 · 过户 / 提档 / 新车上牌 / 车辆变更咨询：<a href="tel:13812677766">13812677766</a></p>
+<footer><div class="wrap"><p>苏州二手车 · 过户 / 提档 / 新车上牌 / 车辆变更 / 卖车回收咨询：<a href="tel:13812677766">13812677766</a></p>
 <p>相关站点：<a href="https://www.suzhouyanche.cn/">苏州验车网</a> · <a href="https://suzhouhuishou.com.cn/">苏州回收网</a></p>
 <p>本站内容为办事参考，具体流程、材料和收费以车管所、登记服务站公布为准，办之前先电话确认。</p></div></footer>
 <div class="callbar"><a href="tel:13812677766">电话咨询 13812677766</a></div>
