@@ -60,7 +60,8 @@ const CACHE_MS = 5 * 60 * 1000; // 文章数据进程内缓存 5 分钟
 const FAIL_BACKOFF_MS = 60 * 1000; // 刷新失败后 60 秒内不再重试，避免打爆 CMS 额度
 const FETCH_TIMEOUT_MS = 45 * 1000; // CMS 实测能慢到 20 秒以上，同步等待超时放宽到 45 秒
 const EDGE_TTL_MS = 30 * 60 * 1000; // Cache API 缓存 30 分钟，过期刷新失败用过期缓存
-const EDGE_KEY = 'https://cache.local/articles-trade';
+// v2：2027-01-01 toy 误伤 Toyota 修复后换键，作废旧过滤结果的边缘缓存
+const EDGE_KEY = 'https://cache.local/articles-trade-v2';
 let cache = { at: 0, articles: null };
 let inflight = null; // 并发请求合并为一次刷新
 let lastFailAt = 0;
