@@ -29,7 +29,8 @@ const DEFAULT_API_URLS = [
 // Old sourcing-agent articles: keep only inspection/shipping/export guides
 // (plus future used-car articles). Everything else is hidden site-wide.
 const KEEP_RE = /inspect|pre-shipment|shipping|container|customs|freight|incoterms|logistics|landed cost|import duty|sea freight|air freight|\bcars?\b|vehicle|automobile/i;
-const DROP_RE = /1688|dropship|to china\b|toy|packaging industry|products to import|import business/i;
+// \btoys?\b 必须整词：2027-01-01 实测裸 toy 误伤 Toyota，新文被过滤成 404
+const DROP_RE = /1688|dropship|to china\b|\btoys?\b|packaging industry|products to import|import business/i;
 function isVisible(article) {
   return KEEP_RE.test(article.title) && !DROP_RE.test(article.title);
 }
@@ -177,6 +178,18 @@ function startRefresh(env) {
       .finally(() => { inflight = null; });
   }
   return inflight;
+}
+
+// 同步刷新（限时等待）：文章未命中时强制刷一次再判 404，
+// 防新文被旧缓存挡住；超时/失败用旧缓存，绝不 503。
+const SYNC_REFRESH_WAIT_MS = 12 * 1000;
+async function refreshSync(env) {
+  if (Date.now() - lastFailAt < FAIL_BACKOFF_MS) return cache.articles;
+  await Promise.race([
+    startRefresh(env),
+    new Promise((r) => setTimeout(r, SYNC_REFRESH_WAIT_MS)),
+  ]);
+  return cache.articles;
 }
 
 // stale-while-revalidate：有任何缓存（进程内或 Cache API，哪怕过期）立即渲染，
@@ -909,7 +922,11 @@ ${articles.slice(0, 10).map((a) => `- [${a.title}](${SITE.origin}/article/${a.id
 function html(body, status = 200) {
   return new Response(body, {
     status,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=600' },
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      // 错误页不进边缘缓存，避免新文 404 被缓存 10 分钟
+      'cache-control': status >= 400 ? 'no-store' : 'public, max-age=300, s-maxage=600',
+    },
   });
 }
 function text(body, type = 'text/plain; charset=utf-8', maxAge = 600) {
@@ -991,7 +1008,12 @@ export default {
     }
     const artMatch = path.match(/^\/article\/([A-Za-z0-9_-]+)$/);
     if (artMatch) {
-      const article = articles.find((a) => a.id === artMatch[1]);
+      let article = articles.find((a) => a.id === artMatch[1]);
+      if (!article && Date.now() - cache.at > 60 * 1000) {
+        // 未命中且缓存不是刚刷的：强制同步刷新一次再判，避免新文被旧缓存判 404
+        articles = (await refreshSync(env)) || articles;
+        article = articles.find((a) => a.id === artMatch[1]);
+      }
       if (article) return html(articlePage(articles, article));
       return html(notFoundPage(articles), 404);
     }
